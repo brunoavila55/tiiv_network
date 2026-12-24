@@ -314,12 +314,11 @@ func (s *Service) Release(ctx context.Context, user, id int64) ([]int64, error) 
 				return err
 			}
 		}
-		ids, err := c.PendingVendorBackups(ctx, b.Vendor)
+		// Include a manually accepted warning in version order as well.
+		// Queue insertion must see the newest version last.
+		ids, err := c.PendingVendorBackups(ctx, store.PendingVendorBackupsParams{ID: id, Vendor: b.Vendor})
 		if err != nil {
 			return err
-		}
-		if b.SuspicionCount > 0 || b.Vendor == "" {
-			ids = append(ids, id)
 		}
 		for _, bid := range ids {
 			ok, err := c.release(ctx, bid, bid == id)

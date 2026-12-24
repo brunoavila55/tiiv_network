@@ -502,12 +502,18 @@ func (q *Queries) LockBackupChanges(ctx context.Context) error {
 }
 
 const pendingVendorBackups = `-- name: PendingVendorBackups :many
-SELECT id FROM backups WHERE vendor=$1 AND vendor<>'' AND NOT mcp_liberado AND device_id IS NOT NULL
- AND suspicions='[]' ORDER BY device_id,version
+SELECT id FROM backups WHERE NOT mcp_liberado AND device_id IS NOT NULL
+ AND (id=$1 OR (vendor=$2 AND vendor<>'' AND suspicions='[]'))
+ORDER BY device_id,version
 `
 
-func (q *Queries) PendingVendorBackups(ctx context.Context, vendor string) ([]int64, error) {
-	rows, err := q.db.Query(ctx, pendingVendorBackups, vendor)
+type PendingVendorBackupsParams struct {
+	ID     int64  `json:"id"`
+	Vendor string `json:"vendor"`
+}
+
+func (q *Queries) PendingVendorBackups(ctx context.Context, arg PendingVendorBackupsParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, pendingVendorBackups, arg.ID, arg.Vendor)
 	if err != nil {
 		return nil, err
 	}

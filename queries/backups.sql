@@ -70,8 +70,9 @@ UPDATE backups SET mcp_liberado=false,released_at=NULL,released_by=NULL WHERE id
 INSERT INTO vendor_approvals(vendor,approved_by) VALUES ($1,$2) ON CONFLICT DO NOTHING;
 
 -- name: PendingVendorBackups :many
-SELECT id FROM backups WHERE vendor=$1 AND vendor<>'' AND NOT mcp_liberado AND device_id IS NOT NULL
- AND suspicions='[]' ORDER BY device_id,version;
+SELECT id FROM backups WHERE NOT mcp_liberado AND device_id IS NOT NULL
+ AND (id=sqlc.arg(id) OR (vendor=sqlc.arg(vendor) AND vendor<>'' AND suspicions='[]'))
+ORDER BY device_id,version;
 
 -- name: ReleaseBackup :execrows
 UPDATE backups SET mcp_liberado=true,released_at=now(),released_by=sqlc.arg(actor)::bigint

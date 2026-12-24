@@ -365,3 +365,20 @@ func TestBackupCiphertextBinding(t *testing.T) {
 		t.Fatal("partial rebuild committed")
 	}
 }
+
+func TestManualReleasePreservesQueueOrder(t *testing.T) {
+	s := newTestServer(t)
+	c := newClient(t, s)
+	older := c.sendBackup("core.txt", "sysname core\ntoken?")
+	newer := c.sendBackup("core.txt", "sysname core\n# updated")
+	other := c.sendBackup("other.txt", "sysname other\nsenha?")
+	if older.Backup.SuspicionCount != 1 || other.Backup.SuspicionCount != 1 || newer.Backup.Released {
+		t.Fatal("invalid initial review status")
+	}
+	resp := backupResponse[struct {
+		IDs []int64 `json:"released_ids"`
+	}](t, c.do("POST", resource(older.Backup.ID, "/release"), ""))
+	if !slices.Equal(resp.IDs, []int64{older.Backup.ID, newer.Backup.ID}) {
+		t.Error("wrong release order or scope")
+	}
+}
