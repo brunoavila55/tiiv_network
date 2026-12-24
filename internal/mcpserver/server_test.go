@@ -218,9 +218,17 @@ func TestTopologyFlow(t *testing.T) {
 	if link["situacao"] != "confirmada" {
 		t.Fatal("not confirmed")
 	}
-	b := object{"dispositivo_a_id": 2, "dispositivo_b_id": 1, "interface_b": "ether1"}
+	b := object{"dispositivo_a_id": 2, "dispositivo_b_id": 1, "interface_b": "ether1", "interface_a": "ether2"}
 	if c.call("registrar_ligacao", b)["ligacao_id"] != link["ligacao_id"] {
 		t.Fatal("duplicate")
+	}
+	neighbors := c.call("mapear_vizinhanca", object{"dispositivo_id": 1})["confirmadas"].([]any)
+	if len(neighbors) != 1 || neighbors[0].(object)["interface_b"] != "ether2" {
+		t.Fatal("failed to complete empty fields")
+	}
+	suggested := c.call("registrar_ligacao", object{"dispositivo_a_id": 1, "dispositivo_b_id": 2, "interface_a": "sfp1"})
+	if suggested["situacao"] != "sugerida" {
+		t.Fatal("inferred link promoted")
 	}
 	a["ligacao_id"] = link["ligacao_id"]
 	a["interface_a"] = "ether9"

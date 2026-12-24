@@ -155,9 +155,16 @@ func (s *server) next(ctx context.Context, c call, in nextInput) (any, error) {
 		if err != nil {
 			return err
 		}
+		if r.BaseBackupID != nil {
+			if _, err := q.QueueInfo(ctx, *r.BaseBackupID); errors.Is(err, pgx.ErrNoRows) {
+				r.BaseBackupID = nil
+			} else if err != nil {
+				return err
+			}
+		}
 		percent, missing := queue.Coverage(info.LineCount, r.Delivered)
 		out = object{"leitura_id": r.ReservationID.String(), "backup_id": r.BackupID, "base_backup_id": r.BaseBackupID, "versao": info.Version,
-			"dispositivo_id": info.DeviceID, "nome": info.Name, "funcao": info.Role, "marca": info.Vendor, "linhas": info.LineCount,
+			"dispositivo_id": info.DeviceID, "nome": truncate(info.Name, 256), "funcao": info.Role, "marca": truncate(info.Vendor, 128), "linhas": info.LineCount,
 			"reservado_ate": r.ReservedUntil, "cobertura": percent}
 		if err := missingPage(c, in.Cursor, r.BackupID, missing, out); err != nil {
 			return err
@@ -166,7 +173,11 @@ func (s *server) next(ctx context.Context, c call, in nextInput) (any, error) {
 			n := 0
 			size := 0
 			for _, row := range rows {
-				size += len(row)
+				encoded, err := json.Marshal(row)
+				if err != nil {
+					return err
+				}
+				size += len(encoded) + 1
 				if size > 6000 {
 					break
 				}

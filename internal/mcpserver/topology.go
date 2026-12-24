@@ -133,11 +133,7 @@ func (s *server) link(ctx context.Context, c call, in linkInput) (any, error) {
 		if !compatible(data.InterfaceA, l.InterfaceA) || !compatible(data.InterfaceB, l.InterfaceB) {
 			return nil, topology.ErrLinkConfirmed
 		}
-		if l.Status == "confirmada" && !in.User {
-			saved = l
-		} else {
-			saved, err = s.topology.CompleteLink(ctx, actor, l.ID, data)
-		}
+		saved, err = s.topology.CompleteLink(ctx, actor, l.ID, data)
 	case in.ID != 0:
 		return nil, advice("Confira o par e o ligacao_id com mapear_vizinhanca.")
 	default:

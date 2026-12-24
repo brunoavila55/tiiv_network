@@ -77,7 +77,11 @@ func (c call) list(cursor string, load func(int32) ([]json.RawMessage, error)) (
 	result := object{}
 	size := 0
 	for i, item := range items {
-		size += len(item) + 1
+		encoded, err := json.Marshal(item)
+		if err != nil {
+			return nil, err
+		}
+		size += len(encoded) + 1
 		if i == 50 || size > maxReply-1000 {
 			if i == 0 {
 				return nil, advice("Registro muito grande. Consulte o detalhe na interface.")
