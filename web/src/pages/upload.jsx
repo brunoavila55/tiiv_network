@@ -1,12 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { CircleCheck, Clock, Equal, FileUp, KeyRound, LoaderCircle, OctagonAlert, Upload } from 'lucide-react'
+import { CircleCheck, ClipboardPaste, Clock, Equal, FileUp, KeyRound, LoaderCircle, OctagonAlert, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { BackupDialog, PASTED } from '../components/backup-dialog'
 import { DevicePicker } from '../components/device-picker'
 import { Button, buttonClass, CommandBlock, cx, EmptyState, Notice, PageHeader, Section, useAction, useToast } from '../components/ui'
 import { api } from '../lib/api'
 import { fmtAgo, plural } from '../lib/format'
-import { useTitle } from '../lib/hooks'
+import { useFilters, useTitle } from '../lib/hooks'
 import { holdLabel, vendorLabel } from '../lib/labels'
 import { MAX_FILES, useUploads } from '../lib/uploads'
 
@@ -28,9 +29,11 @@ function ChooseDevice({ backup, onDone }) {
         <DevicePicker aria-label="Equipamento deste arquivo" className="flex-1" value={picked} onChange={setPicked} onCreate={(name) => send({ create: { name, vendor: backup.vendor } })} />
         <Button disabled={!picked || busy} onClick={() => send({ device_id: picked })}>Usar</Button>
       </div>
-      <Button size="sm" look="quiet" className="text-action" disabled={busy} onClick={() => send({ create: { name: suggested, vendor: backup.vendor } })}>
-        Criar “{suggested}”
-      </Button>
+      {(backup.hostname || backup.filename !== PASTED) && (
+        <Button size="sm" look="quiet" className="text-action" disabled={busy} onClick={() => send({ create: { name: suggested, vendor: backup.vendor } })}>
+          Criar “{suggested}”
+        </Button>
+      )}
     </div>
   )
 }
@@ -131,6 +134,9 @@ export default function UploadPage() {
   const input = useRef(null)
   const toast = useToast()
   const [filter, setFilter] = useState('')
+  const [pasting, setPasting] = useState(false)
+  const params = useFilters()
+  const forDevice = Number(params.get('equipamento')) || null
   const count = (f) => items.filter(f).length
   const groups = [
     ['', 'Todos', () => true],
@@ -153,7 +159,10 @@ export default function UploadPage() {
           <Upload size={28} strokeWidth={1.6} className="mb-2 text-action" aria-hidden />
           <p className="font-semibold">Arraste os arquivos para qualquer lugar da tela</p>
           <p className="mt-0.5 mb-4 text-sm text-ink-2">Um .txt por equipamento, até {MAX_FILES} de uma vez</p>
-          <Button look="primary" icon={FileUp} onClick={() => input.current.click()}>Escolher arquivos</Button>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button look="primary" icon={FileUp} onClick={() => input.current.click()}>Escolher arquivos</Button>
+            <Button icon={ClipboardPaste} onClick={() => setPasting(true)}>Colar texto</Button>
+          </div>
           <input ref={input} type="file" multiple hidden accept=".txt,.rsc,.cfg,.log,.conf,.backup,text/plain" onChange={pick} />
         </div>
 
@@ -184,6 +193,16 @@ export default function UploadPage() {
           O primeiro arquivo de cada marca, e qualquer um com trecho suspeito, só é liberado depois que você confere. IPs, nomes e descrições não são escondidos.
         </Notice>
       </div>
+      {(pasting || forDevice) && (
+        <BackupDialog
+          key={forDevice}
+          deviceId={forDevice}
+          onClose={() => {
+            setPasting(false)
+            if (forDevice) params.set({ equipamento: null })
+          }}
+        />
+      )}
     </>
   )
 }

@@ -33,6 +33,7 @@ export function UploadProvider({ children }) {
         patch(item.id, { state: 'enviando' })
         const form = new FormData()
         form.append('file', item.file, item.name)
+        if (item.deviceId) form.append('device_id', item.deviceId)
         api('/backups', { method: 'POST', body: form, signal })
           .then((r) => patch(item.id, { state: 'pronto', outcome: r.outcome, backup: r.backup }))
           .catch((e) => patch(item.id, { state: 'falhou', error: e.message, code: e.code }))
@@ -48,9 +49,9 @@ export function UploadProvider({ children }) {
   }, [client, patch])
 
   const add = useCallback(
-    (files) => {
+    (files, { deviceId = null } = {}) => {
       const list = Array.from(files).slice(0, MAX_FILES)
-      const created = list.map((file) => ({ id: nextId.current++, file, name: file.name, size: file.size, state: 'esperando' }))
+      const created = list.map((file) => ({ id: nextId.current++, deviceId, file, name: file.name, size: file.size, state: 'esperando' }))
       setItems((l) => [...created, ...l])
       pending.current.push(...created)
       pump()

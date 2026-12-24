@@ -5,6 +5,21 @@ import { UploadProvider, useUploads } from './uploads'
 
 afterEach(() => vi.unstubAllGlobals())
 
+test('a backup sent for a device carries that device, also when retried', async () => {
+  const sent = []
+  vi.stubGlobal('fetch', vi.fn(async (_, { body }) => {
+    sent.push(body.get('device_id'))
+    return sent.length === 1 ? Response.json({ error: { code: 'x', message: 'x' } }, { status: 500 }) : Response.json({ outcome: 'novo', backup: { id: 1 } })
+  }))
+  const { result } = renderHook(useUploads, {
+    wrapper: ({ children }) => <QueryClientProvider client={new QueryClient()}><UploadProvider>{children}</UploadProvider></QueryClientProvider>,
+  })
+  await act(async () => void result.current.add([new File(['config'], 'a.txt')], { deviceId: 7 }))
+  await act(async () => result.current.retry(result.current.items[0]))
+  await act(async () => void result.current.add([new File(['config'], 'b.txt')]))
+  expect(sent).toEqual(['7', '7', null])
+})
+
 test('200 uploads keep individual results after a failure and a batch release', async () => {
   const client = new QueryClient()
   const files = Array.from({ length: 200 }, (_, i) => new File(['config'], `${i}.txt`))

@@ -227,9 +227,10 @@ function History({ device }) {
   )
 }
 
-const NoBackup = () => (
-  <EmptyState icon={Upload} title="Sem backup" action={<Link to="/enviar" className={buttonClass('primary')}>Enviar backup</Link>}>Este equipamento foi cadastrado só com nome e função.</EmptyState>
-)
+function NoBackup() {
+  const { id } = useParams()
+  return <EmptyState icon={Upload} title="Sem backup" action={<Link to={`/enviar?equipamento=${id}`} className={buttonClass('primary')}>Enviar backup</Link>}>Este equipamento foi cadastrado só com nome e função.</EmptyState>
+}
 
 function DeleteDialog({ device, onClose }) {
   const { run, busy } = useAction()
@@ -262,7 +263,8 @@ export default function DevicePage() {
                 <h1 className="font-mono text-xl font-medium wrap-anywhere">{d.name}</h1>
                 <p className="text-sm text-ink-2">{[roleLabel[d.role], d.site_name, d.vendor && vendorLabel(d.vendor), d.model].filter(Boolean).join(' · ')}</p>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                <Link to={`/enviar?equipamento=${id}`} className={buttonClass('secondary')}><Upload size={16} aria-hidden />Enviar backup</Link>
                 <Button icon={Pencil} onClick={() => setDialog('edit')}>Editar</Button>
                 <Button look="quiet" icon={Trash2} aria-label="Apagar equipamento" onClick={() => setDialog('delete')} />
               </div>
