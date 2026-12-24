@@ -12,11 +12,12 @@ import (
 type identity struct{ vendor, hostname, serial, model, version string }
 
 var (
-	hostLine    = regexp.MustCompile(`(?im)^\s*(?:sysname|hostname|host-name|set system host-name|(?:/system[ /]identity\s+(?:set\s+)?|/system[ /]identity\s*\n\s*set\s+)name\s*=)\s*("[^"\n]+"|[\pL\d._-]+)`)
+	hostLine    = regexp.MustCompile(`(?im)^\s*(?:sysname\s+|(?:device\.)?hostname[ =]+|host-name\s+|set system host-name\s+|(?:/system[ /]identity\s+(?:set\s+)?|/system[ /]identity\s*\n\s*set\s+)name\s*=)\s*("[^"\n]+"|[\pL\d._-]+)`)
 	serialLine  = regexp.MustCompile(`(?im)^[# !]*(?:serial(?:[- ]?number)?|sn|esn)\s*[:= ]\s*([\w.-]+)`)
 	modelLine   = regexp.MustCompile(`(?im)^[# !]*(?:model|board-name|device type)\s*[:= ]\s*([\w.+/-]+)`)
 	versionLine = regexp.MustCompile(`(?im)(?:\bRouterOS\s+|\bVRP.*?Version\s+|^[!# ]*(?:software )?version\s*[:= ]\s*|^!Software Version\s+|^\[Version:\s*)([\w.-]+)`)
-	oltModel    = regexp.MustCompile(`(?i)\b(MA(?:56|58)\d{2}[a-z]?(?:-X\d+)?)`)
+	oltVersion  = regexp.MustCompile(`(?im)^\[MA(?:56|58)\d{2}(V[0-9A-Za-z]+)`)
+	oltModel    = regexp.MustCompile(`(?i)\b(MA(?:56|58)\d{2}(?:-X\d+)?)`)
 	signatures  = []struct {
 		vendor  string
 		pattern *regexp.Regexp
@@ -50,6 +51,9 @@ func identify(text string) identity {
 	}
 	if d.vendor == "huawei_olt" && d.model == "" {
 		d.model = capture(oltModel, text)
+		if d.version == "" {
+			d.version = capture(oltVersion, text)
+		}
 	}
 	return d
 }

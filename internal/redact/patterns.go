@@ -14,8 +14,8 @@ var (
 	// A keyword must end before a separator. In particular, password-policy,
 	// community-list and authentication-mode are not credentials.
 	keyword = regexp.MustCompile(`(?i)\b(` +
-		`(?:encrypted-|plain-text-|user-|admin-|login-|enable-|ftp-|pppoe-|auth-|priv-|authentication-|privacy-)?password(?:-hash)?|passwd|pwd|senha|passphrase|pass-phrase|` +
-		`(?:radius-server |radius-|shared-|client[-_]|api[-_]|ipsec-)?secret|(?:wpa2?-|wifi-|ipsec-)?pre-?shared-key|(?:wpa2?-)?psk|security-key|` +
+		`(?:encrypted-|plain-text-|user-|admin-|login-|enable-|ftp-|pppoe-|auth-|priv-|authentication-|privacy-)?password(?:-hash|-auth)?|passwd|pwd|senha(?:\s+temp(?:orária)?)?|passphrase|pass-phrase|` +
+		`(?:radius-server |radius-|shared-|client[-_]|api[-_]|ipsec-)?secret|(?:wpa2?-|wifi-|ipsec-)?pre-?shared-key|(?:wpa2?[-_])?psk|security-key|securityname|(?:local|global|set) cert(?:ificate)?|` +
 		`(?:private|shared|auth|authentication|privacy|encryption|md5|tcp-md5|tcp|static|wep|radius|ospf|bgp|ldp)[-_]?key[0-9]?|key-string|key|community|community-string|` +
 		`(?:access[-_]?|auth[-_]?|api[-_]?|bot[-_]?|refresh[-_]?)?token|api[-_]?key|authorization|bearer|chave|segredo|contraseña|` +
 		`(?:authentication-mode|authentication|auth)\s+(?:md5|hmac-sha256|simple)|irreversible-cipher|cipher` +
@@ -37,7 +37,9 @@ type interval struct {
 
 func kindOf(key string) string {
 	switch {
-	case strings.Contains(key, "community"):
+	case strings.HasSuffix(key, " cert"), strings.HasSuffix(key, " certificate"):
+		return "certificado"
+	case strings.Contains(key, "community"), key == "securityname":
 		return "community"
 	case strings.Contains(key, "token"), strings.HasPrefix(key, "api"), key == "authorization", key == "bearer":
 		return "token"
@@ -99,16 +101,17 @@ func credentials(s string, snmp bool) []interval {
 		if m[0] >= 7 && strings.EqualFold(s[m[0]-7:m[0]], "public-") {
 			continue
 		}
-		if m[0] > 0 && s[m[0]-1] == '[' && strings.HasPrefix(s[m[0]:], "SEGREDO:") {
-			continue
-		}
+
 		key := strings.ToLower(s[m[2]:m[3]])
 		i := m[1]
 		assignment := strings.ContainsAny(s[m[4]:i], "=:")
 		if !assignment {
-			before := strings.TrimSpace(s[max(0, m[0]-12):m[0]])
+			before := strings.ToLower(strings.TrimSpace(s[max(0, m[0]-32):m[0]]))
+			if (key == "psk" || strings.HasSuffix(key, "-psk")) && strings.HasSuffix(before, "=") {
+				continue
+			}
 			if (key == "secret" && strings.HasSuffix(before, "/ppp")) || (key == "community" && strings.HasSuffix(before, "/snmp")) ||
-				(key == "key" && strings.HasSuffix(strings.ToLower(before), "public")) {
+				(key == "key" && strings.HasSuffix(before, "public")) {
 				continue
 			}
 			if strings.Contains(key, "md5") || strings.Contains(key, "sha256") || key == "key" {
@@ -135,11 +138,14 @@ func credentials(s string, snmp bool) []interval {
 	}
 	if snmp {
 		var names []interval
+		cursor = 0
 		for _, m := range snmpName.FindAllStringIndex(s, -1) {
-			if m[0] > 0 && s[m[0]-1] == '-' {
+			if m[0] < cursor || m[0] > 0 && s[m[0]-1] == '-' {
 				continue
 			}
-			names = append(names, value(s, m[1], "community"))
+			v := value(s, m[1], "community")
+			names = append(names, v)
+			cursor = v.end
 		}
 		out = merge(out, names)
 	}

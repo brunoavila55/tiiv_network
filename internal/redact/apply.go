@@ -108,8 +108,10 @@ func join(lines []string) (string, []part) {
 		s := line
 		if i > 0 {
 			s = strings.TrimLeft(s, " \t")
-			if len(line)-len(s) == 5 {
-				s = line[4:]
+			// Export wraps at four-space tab stops. Preserve a separator
+			// carried onto the next line after the indentation.
+			if n := len(line) - len(s); n >= 4 && n%4 == 1 {
+				s = line[n-1:]
 			}
 		}
 		indent := len(line) - len(s)
@@ -175,7 +177,7 @@ func (e *Engine) replace(lines []string, s string, parts []part, found []interva
 	}
 }
 
-var safeTail = regexp.MustCompile(`(?i)^(?:-policy\b|-list\b|\s*[:=]\s*(?:""|'')|\s*[:= ]?\s*(?:(?:read|write|simple|cipher|irreversible-cipher|encrypted|md5|[0-9]+)\s+){0,4}[\\'"]*\[SEGREDO:|\s*[:= ]?\s*['"]?\\$)`)
+var safeTail = regexp.MustCompile(`(?i)^(?:(?:-auth|\s+temp(?:orária)?)?\s*[:=]?\s*["\x27]?\[SEGREDO:|-policy\b|-list\b|\s*[:=]\s*(?:""|'')|\s*[:= ]?\s*(?:(?:read|write|simple|cipher|irreversible-cipher|encrypted|md5|[0-9]+)\s+){0,4}[\\'"]*\[SEGREDO:|\s*[:= ]?\s*['"]?\\$)`)
 
 func (r *Result) inspect(line int, s string) {
 	// Convert offsets incrementally, so many matches on one line stay linear.
@@ -202,9 +204,11 @@ func (r *Result) inspect(line int, s string) {
 			continue
 		}
 		tail := s[m[1]:]
-		before := strings.ToLower(strings.TrimSpace(s[max(0, m[0]-12):m[0]]))
+		before := strings.ToLower(strings.TrimSpace(s[max(0, m[0]-32):m[0]]))
 		word := strings.ToLower(s[m[0]:m[1]])
-		if safeTail.MatchString(tail) || (word == "segredo" && m[0] > 0 && s[m[0]-1] == '[' && strings.HasPrefix(tail, ":")) ||
+		if safeTail.MatchString(tail) || word == "pass" && strings.HasSuffix(before, "allow-") ||
+			word == "password" && strings.HasSuffix(before, "authentication-type") ||
+			word == "psk" && (strings.HasSuffix(before, "wpa2-") || strings.HasSuffix(before, "wpa-")) && !strings.HasPrefix(tail, "=") ||
 			(word == "community" && (strings.HasSuffix(before, "/snmp") || bgpCommunity.MatchString(strings.TrimLeft(tail, " \t=")))) ||
 			(word == "secret" && strings.HasSuffix(before, "/ppp")) {
 			continue
@@ -216,7 +220,7 @@ func (r *Result) inspect(line int, s string) {
 	last, runes = 0, 0
 	for _, m := range blob.FindAllStringIndex(s, -1) {
 		a, b := m[0], m[1]
-		if k := strings.IndexByte(s[a:b], '='); k >= 0 && k < 20 {
+		if k := strings.IndexByte(s[a:b], '='); k >= 0 && k < b-a-2 {
 			a += k + 1
 		}
 		if publicKey.MatchString(s[max(0, a-60):a]) || !looksLikeKey(s[a:b]) {
