@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, ChevronRight, List, Network, Pencil, Plus, Route, Sparkles, Trash2, Undo2, X } from 'lucide-react'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Link } from 'react-router'
 import { DataTable } from '../components/data-table'
 import { DeviceDialog } from '../components/device-form'
@@ -187,7 +187,7 @@ function PathList({ data, selected, onSelect, onEdit, onNew }) {
                   <li key={p.id} className={on ? 'bg-selected' : undefined}>
                     <button type="button" aria-pressed={on} onClick={() => onSelect(on ? null : p.id)} className="w-full px-4 py-2 text-left -outline-offset-2 hover:bg-surface-3">
                       <span className="block text-sm font-medium">{p.name}</span>
-                      <span className="block font-mono text-xs wrap-anywhere text-ink-2">{p.hops.map((h) => h.device.name).join(' → ')}</span>
+                      <span className="block font-mono text-xs text-ink-2">{p.hops.map((h, i) => <Fragment key={i}>{i > 0 && ' → '}<span className="inline-block max-w-full wrap-anywhere">{h.device.name}</span></Fragment>)}</span>
                       {p.hops.some((h) => h.missing_link) && <span className="block text-xs text-warn">Falta informar ligação entre passos</span>}
                     </button>
                     {on && (

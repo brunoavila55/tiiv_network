@@ -40,7 +40,7 @@ export function QuickLink({ fixed }) {
         {fixed ? (
           <span className="font-mono text-sm font-medium">{fixed.name}</span>
         ) : (
-          <DevicePicker aria-label="Primeiro equipamento" className="min-w-0 flex-1 basis-48" value={a} exclude={b} onChange={setA} onCreate={(name) => setCreating({ name, end: 'a' })} onSubmit={() => second.current?.focus()} />
+          <DevicePicker aria-label="Primeiro equipamento" className="min-w-0 flex-1 basis-48" value={a} exclude={b} onChange={(id) => { setA(id); if (id) second.current?.focus() }} onCreate={(name) => setCreating({ name, end: 'a' })} onSubmit={() => second.current?.focus()} />
         )}
         <span className="text-sm">está ligado em</span>
         <DevicePicker aria-label="Segundo equipamento" inputRef={second} className="min-w-0 flex-1 basis-48" value={b} exclude={a} onChange={setB} onCreate={(name) => setCreating({ name, end: 'b' })} onSubmit={save} />

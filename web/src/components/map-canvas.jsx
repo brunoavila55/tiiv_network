@@ -35,13 +35,15 @@ export function MapCanvas({ data, selected, selectedPath, picking, onSelect, onL
     const k = Math.min(1.1, Math.max(min, Math.min((r.width - 2 * pad) / layout.width, (r.height - 2 * pad) / layout.height)))
     setView({ k, x: Math.max(pad, (r.width - layout.width * k) / 2), y: Math.max(pad, (r.height - layout.height * k) / 2) })
   }, [layout.width, layout.height])
-  const first = useRef(true)
+  // Fit on open and when the paths change, but not when a site is expanded.
+  const shape = data.paths.map((p) => p.hops.map((h) => h.device.id).join()).join('|')
+  const fitted = useRef(null)
   useLayoutEffect(() => {
-    if (first.current) {
-      first.current = false
+    if (fitted.current !== shape) {
+      fitted.current = shape
       fit()
     }
-  }, [fit])
+  }, [fit, shape])
 
   const zoomAt = useCallback((factor, px, py) => {
     setView((v) => {

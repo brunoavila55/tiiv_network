@@ -343,7 +343,8 @@ export function ToastProvider({ children }) {
   const [items, setItems] = useState([])
   const push = useCallback((message, { tone = 'ok', action } = {}) => {
     const id = Math.random()
-    setItems((l) => [...l.slice(-2), { id, message, tone, action }])
+    // A plain success replaces the previous one, so a sequence of actions does not pile up.
+    setItems((l) => [...l.filter((t) => t.action || t.tone === 'danger').slice(-2), { id, message, tone, action }])
     setTimeout(() => setItems((l) => l.filter((t) => t.id !== id)), action ? 9000 : 5000)
   }, [])
   const drop = (id) => setItems((l) => l.filter((t) => t.id !== id))

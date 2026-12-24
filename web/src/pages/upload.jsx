@@ -72,6 +72,33 @@ function Item({ item }) {
   )
 }
 
+/** One review per brand releases the others, so ask for that instead of one per file. */
+function ReviewByVendor() {
+  const { data } = useQuery({ queryKey: ['pending'], queryFn: () => api('/backups/pending') })
+  const brands = new Map()
+  for (const b of data?.items ?? []) {
+    if (b.hold !== 'marca_nova' || !b.vendor) continue
+    const g = brands.get(b.vendor)
+    if (g) g.count++
+    else brands.set(b.vendor, { first: b, count: 1 })
+  }
+  if (![...brands.values()].some((g) => g.count > 1)) return null
+  return (
+    <Section title="Confira um arquivo de cada marca" flush>
+      <p className="px-4 pt-3 text-sm text-ink-2">Ao liberar um, os outros da mesma marca são liberados junto. Os que tiverem trecho suspeito continuam esperando você.</p>
+      <ul className="py-1.5">
+        {[...brands].map(([vendor, g]) => (
+          <li key={vendor} className="flex items-center gap-3 px-4 py-2">
+            <KeyRound size={18} className="shrink-0 text-warn" aria-hidden />
+            <p className="min-w-0 flex-1 text-sm"><span className="font-medium">{vendorLabel(vendor)}</span> <span className="text-ink-2">{plural(g.count, 'arquivo esperando', 'arquivos esperando')}</span></p>
+            <Link to={`/conferir/${g.first.id}`} className={buttonClass('primary', 'sm')} aria-label={`Conferir um arquivo ${vendorLabel(vendor)}`}>Conferir um</Link>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  )
+}
+
 function Pending() {
   const { items: uploads } = useUploads()
   const client = useQueryClient()
@@ -107,7 +134,8 @@ export default function UploadPage() {
   const count = (f) => items.filter(f).length
   const groups = [
     ['', 'Todos', () => true],
-    ['atencao', 'Precisam de você', (i) => i.state === 'falhou' || Boolean(i.backup?.hold)],
+    ['falhas', 'Com erro', (i) => i.state === 'falhou'],
+    ['atencao', 'Para conferir', (i) => i.state === 'pronto' && Boolean(i.backup.hold)],
     ['prontos', 'Prontos', (i) => i.state === 'pronto' && !i.backup.hold],
   ]
   const active = count((i) => i.state === 'esperando' || i.state === 'enviando')
@@ -129,6 +157,7 @@ export default function UploadPage() {
           <input ref={input} type="file" multiple hidden accept=".txt,.rsc,.cfg,.log,.conf,.backup,text/plain" onChange={pick} />
         </div>
 
+        {!active && <ReviewByVendor />}
         {items.length > 0 && (
           <Section
             title={active ? `Enviando, faltam ${active} de ${items.length}` : `${plural(items.length, 'arquivo enviado', 'arquivos enviados')}`}
@@ -136,9 +165,9 @@ export default function UploadPage() {
             flush
           >
             <div role="status" className="sr-only">{active ? '' : 'Envio terminado'}</div>
-            <div role="group" aria-label="Mostrar" className="flex gap-4 border-b border-line px-4 text-sm">
-              {groups.map(([k, l, f]) => (
-                <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)} className={cx('-mb-px border-b-2 py-2.5 font-medium', filter === k ? 'border-action' : 'border-transparent text-ink-2 hover:text-ink')}>
+            <div role="group" aria-label="Mostrar" className="flex gap-4 overflow-x-auto border-b border-line px-4 text-sm whitespace-nowrap">
+              {groups.filter(([k, , f]) => k !== 'falhas' || filter === k || count(f) > 0).map(([k, l, f]) => (
+                <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)} className={cx('-mb-px border-b-2 py-2.5 font-medium', filter === k ? 'border-action' : k === 'falhas' ? 'border-transparent text-danger' : 'border-transparent text-ink-2 hover:text-ink')}>
                   {l} <span className="tnum font-normal text-ink-2">{count(f)}</span>
                 </button>
               ))}
