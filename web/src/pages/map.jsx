@@ -1,6 +1,6 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, ChevronRight, List, Network, Pencil, Plus, Route, Sparkles, Trash2, Undo2, X } from 'lucide-react'
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { DataTable } from '../components/data-table'
 import { DeviceDialog } from '../components/device-form'
@@ -8,7 +8,7 @@ import { DevicePicker } from '../components/device-picker'
 import { LinkDialog, linkRefresh } from '../components/link-form'
 import { MapCanvas } from '../components/map-canvas'
 import { QuickLink } from '../components/quick-link'
-import { Button, buttonClass, Coverage, cx, Dialog, EmptyState, Field, IconButton, Input, PageHeader, QueryState, Section, Segmented, SeverityIcon, useAction, useToast } from '../components/ui'
+import { Button, buttonClass, Coverage, cx, Dialog, EmptyState, Field, IconButton, Input, Notice, PageHeader, QueryState, Section, Segmented, SeverityIcon, useAction, useToast } from '../components/ui'
 import { api } from '../lib/api'
 import { fmtCapacity, fold, plural } from '../lib/format'
 import { useFilters, useTitle } from '../lib/hooks'
@@ -214,7 +214,7 @@ function PathList({ data, selected, onSelect, onEdit, onNew }) {
   )
 }
 
-function DeviceSummary({ device: d, links, onClose }) {
+function DeviceSummary({ device: d, links, placed, onAuto, onClose }) {
   const mine = links.filter((l) => l.status === 'confirmada' && (l.device_a.id === d.id || l.device_b.id === d.id))
   return (
     <div className="border-b border-line p-4">
@@ -228,9 +228,55 @@ function DeviceSummary({ device: d, links, onClose }) {
       <p className="mt-2"><Coverage value={d.coverage} reading={d.reading} /></p>
       {d.open_findings > 0 && <Link to={`/achados?equipamento=${d.id}`} className="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-action hover:underline"><SeverityIcon severity={d.worst_severity} size={16} />{plural(d.open_findings, 'achado', 'achados')}</Link>}
       <p className="mt-2 text-sm text-ink-2">{mine.length ? <>Ligado em <span className="font-mono text-ink">{mine.slice(0, 6).map((l) => (l.device_a.id === d.id ? l.device_b.name : l.device_a.name)).join(', ')}</span>{mine.length > 6 && ` e mais ${mine.length - 6}`}</> : 'Nenhuma ligação informada.'}</p>
-      <Link to={`/equipamentos/${d.id}`} className={cx(buttonClass('secondary', 'sm'), 'mt-3')}>Abrir equipamento <ChevronRight size={15} aria-hidden /></Link>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Link to={`/equipamentos/${d.id}`} className={buttonClass('secondary', 'sm')}>Abrir equipamento <ChevronRight size={15} aria-hidden /></Link>
+        {placed && <Button size="sm" look="quiet" icon={Undo2} onClick={onAuto}>Voltar à posição automática</Button>}
+      </div>
     </div>
   )
+}
+
+/** Saves where each device was dropped. The map changes at once and the server is told after a short pause. */
+function usePositions() {
+  const { run } = useAction()
+  const client = useQueryClient()
+  const pending = useRef(new Map()) // device id → {timer, save}
+  useEffect(() => {
+    const waiting = pending.current
+    return () => waiting.forEach((p) => (clearTimeout(p.timer), p.save())) // leaving the page must not lose a move
+  }, [])
+  const patch = (change) => {
+    client.cancelQueries({ queryKey: ['map'] }) // an older answer must not undo the move
+    client.setQueryData(['map'], (m) => m && { ...m, positions: change(m.positions ?? []) })
+  }
+  const send = async (path, options) => {
+    if (!(await run(() => api(path, options)))) client.invalidateQueries({ queryKey: ['map'] })
+  }
+  const drop = (id) => {
+    clearTimeout(pending.current.get(id)?.timer)
+    pending.current.delete(id)
+  }
+  return {
+    move(id, at) {
+      patch((l) => [...l.filter((p) => p.device_id !== id), { device_id: id, ...at }])
+      drop(id)
+      const save = () => {
+        pending.current.delete(id)
+        send(`/map/positions/${id}`, { method: 'PUT', body: at })
+      }
+      pending.current.set(id, { save, timer: setTimeout(save, 400) })
+    },
+    clear(id) {
+      drop(id)
+      patch((l) => l.filter((p) => p.device_id !== id))
+      send(`/map/positions/${id}`, { method: 'DELETE' })
+    },
+    clearAll() {
+      for (const id of [...pending.current.keys()]) drop(id)
+      patch(() => [])
+      send('/map/positions', { method: 'DELETE' })
+    },
+  }
 }
 
 /* ---------- page ---------- */
@@ -242,6 +288,10 @@ function MapMode({ data, filters }) {
   const [draft, setDraft] = useState(filters.get('novo') === 'caminho' ? { name: '', kind: 'principal', ids: [] } : null)
   const [editing, setEditing] = useState(null) // links of the clicked line
   const device = data.devices.find((d) => d.id === selected)
+  const positions = usePositions()
+  const [resetting, setResetting] = useState(false)
+  const placed = data.positions ?? []
+  const homeless = data.devices.filter((d) => !d.site_id).length
 
   const select = (id) => {
     if (!draft) return setSelected(id === selected ? null : id)
@@ -263,19 +313,35 @@ function MapMode({ data, filters }) {
   return (
     <div className="flex min-h-0 flex-1 border-t border-line max-lg:flex-col">
       <div className="relative min-h-0 min-w-0 flex-1">
-        <MapCanvas data={data} selected={selected} selectedPath={draft ? null : selectedPath} picking={draft?.ids} onSelect={select} onLink={link} onEdge={setEditing} />
-        {!draft && <p className="pointer-events-none absolute top-3 left-3 rounded-control bg-surface/90 px-2.5 py-1 text-xs text-ink-2 max-lg:hidden">Arraste de um equipamento a outro para ligar. Clique em uma linha para editar.</p>}
+        <MapCanvas data={data} selected={selected} selectedPath={draft ? null : selectedPath} picking={draft?.ids} onSelect={select} onMove={positions.move} onReset={placed.length && !draft ? () => setResetting(true) : null} onLink={link} onEdge={setEditing} />
+        {!draft && <p className="pointer-events-none absolute top-3 left-3 rounded-control bg-surface/90 px-2.5 py-1 text-xs text-ink-2 max-lg:hidden">Arraste um equipamento para mudar de lugar. Para ligar, puxe o ponto da borda até outro.</p>}
       </div>
       <aside aria-label="Caminhos" className="shrink-0 overflow-y-auto border-line bg-surface pb-4 max-lg:max-h-[45%] max-lg:border-t lg:w-80 lg:border-l">
         {draft ? (
           <PathEditor data={data} draft={draft} setDraft={setDraft} onClose={stop} />
         ) : (
           <>
-            {device && <DeviceSummary device={device} links={data.links} onClose={() => setSelected(null)} />}
+            {device && <DeviceSummary device={device} links={data.links} placed={placed.some((p) => p.device_id === device.id)} onAuto={() => positions.clear(device.id)} onClose={() => setSelected(null)} />}
+            {homeless > 0 && (
+              <div className="px-4 pt-4">
+                <Notice title={plural(homeless, 'equipamento sem local', 'equipamentos sem local')} action={<Link to="/equipamentos?local=-" className={buttonClass('secondary', 'sm')}>Definir locais</Link>}>
+                  Diga a cidade ou o POP de cada um. Até lá, quem não está em um caminho nem foi posicionado fica junto na caixa “Sem local”. Clique nela para abrir.
+                </Notice>
+              </div>
+            )}
             <PathList data={data} selected={selectedPath} onSelect={(id) => filters.set({ caminho: id })} onEdit={start} onNew={() => start(null)} />
           </>
         )}
       </aside>
+      {resetting && (
+        <Dialog
+          title="Organizar automaticamente?"
+          onClose={() => setResetting(false)}
+          footer={<><Button onClick={() => setResetting(false)}>Cancelar</Button><Button look="danger" onClick={() => { positions.clearAll(); setResetting(false) }}>Organizar</Button></>}
+        >
+          <p>{plural(placed.length, 'equipamento posicionado à mão volta', 'equipamentos posicionados à mão voltam')} à posição automática, para toda a equipe. Isso não pode ser desfeito. Ligações e caminhos continuam.</p>
+        </Dialog>
+      )}
       {editing?.length === 1 && editing[0].status === 'confirmada' && <LinkDialog link={editing[0]} onClose={() => setEditing(null)} />}
       {editing && !(editing.length === 1 && editing[0].status === 'confirmada') && (
         <Dialog title="Ligações entre os dois" onClose={() => setEditing(null)}>

@@ -1,9 +1,11 @@
-import { ChevronsDownUp, ChevronsUpDown, Maximize, Minus, Plus } from 'lucide-react'
+import { ChevronsDownUp, ChevronsUpDown, LayoutGrid, Maximize, Minus, Plus } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { plural } from '../lib/format'
 import { SEVERITIES, roleLabel } from '../lib/labels'
-import { edgePath, layoutEdges, layoutMap } from '../lib/map-layout'
+import { edgePath, layoutEdges, layoutMap, NODE, snap } from '../lib/map-layout'
 import { cx, IconButton, SeverityIcon } from './ui'
+
+const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 
 const clampZoom = (k) => Math.min(2, Math.max(0.2, k))
 
@@ -18,9 +20,16 @@ function edgeLook(e, selectedPath) {
   }
 }
 
-export function MapCanvas({ data, selected, selectedPath, picking, onSelect, onLink, onEdge }) {
+export function MapCanvas({ data, selected, selectedPath, picking, onSelect, onMove, onReset, onLink, onEdge }) {
   const [expanded, setExpanded] = useState(() => new Set())
-  const layout = useMemo(() => layoutMap(data, expanded), [data, expanded])
+  const [moving, setMoving] = useState(null) // device following the pointer: {id, x, y}
+  const settled = useMemo(() => layoutMap(data, expanded), [data, expanded])
+  // While dragging only that device moves. The others make room when it is dropped.
+  const layout = useMemo(() => {
+    const n = moving && settled.nodes.get(moving.id)
+    if (!n) return settled
+    return { ...settled, nodes: new Map(settled.nodes).set(n.id, { ...n, ...NODE, small: false, x: moving.x, y: moving.y }) }
+  }, [settled, moving])
   const edges = useMemo(() => layoutEdges(data, layout), [data, layout])
   const frame = useRef(null)
   const [view, setView] = useState(null) // {x, y, k}
@@ -32,9 +41,9 @@ export function MapCanvas({ data, selected, selectedPath, picking, onSelect, onL
     const r = frame.current.getBoundingClientRect()
     const pad = r.width < 600 ? 16 : 40
     const min = r.width < 600 ? 0.55 : 0.35
-    const k = Math.min(1.1, Math.max(min, Math.min((r.width - 2 * pad) / layout.width, (r.height - 2 * pad) / layout.height)))
-    setView({ k, x: Math.max(pad, (r.width - layout.width * k) / 2), y: Math.max(pad, (r.height - layout.height * k) / 2) })
-  }, [layout.width, layout.height])
+    const k = Math.min(1.1, Math.max(min, Math.min((r.width - 2 * pad) / settled.width, (r.height - 2 * pad) / settled.height)))
+    setView({ k, x: Math.max(pad, (r.width - settled.width * k) / 2) - settled.left * k, y: Math.max(pad, (r.height - settled.height * k) / 2) - settled.top * k })
+  }, [settled.width, settled.height, settled.left, settled.top])
   // Fit on open and when the paths change, but not when a site is expanded.
   const shape = data.paths.map((p) => p.hops.map((h) => h.device.id).join()).join('|')
   const fitted = useRef(null)
@@ -80,11 +89,19 @@ export function MapCanvas({ data, selected, selectedPath, picking, onSelect, onL
       const [a, b] = [...pointers.current.values()]
       gesture.current = { type: 'pinch', dist: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) }
       setDrag(null)
+      setMoving(null)
       return
     }
     const device = Number(e.target.closest('[data-device]')?.dataset.device) || null
-    // On touch, dragging a device moves the map: links are made in the list there.
-    gesture.current = { type: device && e.pointerType === 'mouse' && !picking ? 'link' : 'pan', device, x: e.clientX, y: e.clientY, view, moved: false }
+    // On touch, dragging a device moves the map: positions are set on a computer and links in the list.
+    const type = !device || e.pointerType === 'touch' || picking ? 'pan' : e.target.closest('[data-link]') ? 'link' : 'move'
+    gesture.current = { type, device, x: e.clientX, y: e.clientY, view, moved: false }
+    if (type === 'move') {
+      const n = layout.nodes.get(device)
+      const p = toMap(e)
+      // A small box grows when it leaves its site: keep the pointer inside it.
+      gesture.current.grab = { x: ((p.x - n.x) / n.w) * NODE.w, y: ((p.y - n.y) / n.h) * NODE.h }
+    }
   }
   const onPointerMove = (e) => {
     const g = gesture.current
@@ -107,7 +124,10 @@ export function MapCanvas({ data, selected, selectedPath, picking, onSelect, onL
       frame.current.setPointerCapture?.(e.pointerId)
     }
     if (g.type === 'pan') setView({ ...g.view, x: g.view.x + dx, y: g.view.y + dy })
-    else setDrag({ from: g.device, to: toMap(e), over: nodeAt(e) })
+    else if (g.type === 'move') {
+      const p = toMap(e)
+      setMoving({ id: g.device, x: snap(p.x - g.grab.x), y: snap(p.y - g.grab.y) })
+    } else setDrag({ from: g.device, to: toMap(e), over: nodeAt(e) })
   }
   const onPointerUp = (e) => {
     pointers.current.delete(e.pointerId)
@@ -115,6 +135,9 @@ export function MapCanvas({ data, selected, selectedPath, picking, onSelect, onL
     if (pointers.current.size) return
     gesture.current = null
     setDrag(null)
+    setMoving(null)
+    if (e.type === 'pointercancel') return
+    if (g?.type === 'move' && moving) onMove(moving.id, { x: moving.x, y: moving.y })
     if (g?.type === 'link' && g.moved) {
       const target = nodeAt(e)
       if (target && target !== g.device) onLink(g.device, target)
@@ -167,7 +190,7 @@ export function MapCanvas({ data, selected, selectedPath, picking, onSelect, onL
                 <button type="button" aria-expanded={g.open} onClick={() => toggle(g.site.id)} className={cx('flex w-full items-center gap-2 rounded-panel px-3 text-left hover:bg-surface-3', g.open ? 'h-9' : 'h-full')}>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">{g.site.name}</span>
-                    {!g.open && <span className="block text-xs text-ink-2">{plural(g.devices.length, 'equipamento', 'equipamentos')}</span>}
+                    {!g.open && <span className="block text-xs text-ink-2">{plural(g.devices.length, 'equipamento', 'equipamentos')} · abrir</span>}
                   </span>
                   {worst && <SeverityIcon severity={worst} size={16} />}
                   {g.open ? <ChevronsDownUp size={16} className="text-ink-3" aria-hidden /> : <ChevronsUpDown size={16} className="text-ink-3" aria-hidden />}
@@ -179,16 +202,22 @@ export function MapCanvas({ data, selected, selectedPath, picking, onSelect, onL
             const d = n.device
             const step = picking ? picking.map((id, i) => (id === d.id ? i + 1 : 0)).filter(Boolean) : []
             return (
+              <div key={n.id} data-device={d.id} style={{ left: n.x, top: n.y, width: n.w, height: n.h }} className={cx('group absolute', (moving?.id === d.id || selected === d.id) && 'z-10')}>
               <button
-                key={n.id}
                 type="button"
-                data-device={d.id}
+                aria-keyshortcuts={picking ? undefined : 'ArrowUp ArrowDown ArrowLeft ArrowRight'}
+                onKeyDown={(e) => {
+                  const step = ARROWS[e.key]
+                  if (!step || picking) return
+                  e.preventDefault()
+                  const by = e.shiftKey ? 40 : 8
+                  onMove(d.id, { x: snap(n.x + step[0] * by), y: snap(n.y + step[1] * by) })
+                }}
                 aria-pressed={picking ? step.length > 0 : selected === d.id}
                 onClick={() => onSelect(d.id)}
-                style={{ left: n.x, top: n.y, width: n.w, height: n.h }}
                 className={cx(
-                  'absolute flex items-center gap-2 rounded-control border bg-surface px-2.5 text-left',
-                  picking && 'cursor-copy',
+                  'flex size-full items-center gap-2 rounded-control border bg-surface px-2.5 text-left',
+                  picking ? 'cursor-copy' : moving?.id === d.id ? 'cursor-grabbing shadow-pop' : 'cursor-move',
                   step.length || selected === d.id || drag?.over === d.id ? 'border-action outline-1 outline-action' : pathDevices.has(d.id) ? 'border-action' : n.small ? 'border-line' : 'border-line-strong',
                   selectedPath && !pathDevices.has(d.id) && 'opacity-45',
                   'hover:bg-surface-2',
@@ -201,6 +230,18 @@ export function MapCanvas({ data, selected, selectedPath, picking, onSelect, onL
                 </span>
                 {d.worst_severity && <SeverityIcon severity={d.worst_severity} size={n.small ? 14 : 16} />}
               </button>
+              {!picking && (
+                // Mouse shortcut. With the keyboard or on touch, links are made in the list or on the device page.
+                <span
+                  data-link
+                  aria-hidden
+                  title={`Puxe até outro equipamento para ligar ${d.name}`}
+                  className={cx('absolute top-1/2 -right-3 grid size-6 -translate-y-1/2 cursor-crosshair place-items-center opacity-0 group-hover:opacity-100 pointer-coarse:hidden', (selected === d.id || drag?.from === d.id) && 'opacity-100')}
+                >
+                  <span className="size-3 rounded-full border-2 border-surface bg-action" />
+                </span>
+              )}
+              </div>
             )
           })}
         </div>
@@ -209,6 +250,7 @@ export function MapCanvas({ data, selected, selectedPath, picking, onSelect, onL
         <IconButton icon={Plus} label="Aproximar" onClick={() => zoomButton(1.3)} />
         <IconButton icon={Minus} label="Afastar" onClick={() => zoomButton(1 / 1.3)} />
         <IconButton icon={Maximize} label="Ver tudo" onClick={fit} />
+        {onReset && <IconButton icon={LayoutGrid} label="Organizar automaticamente" onClick={onReset} />}
         <IconButton icon={allOpen ? ChevronsDownUp : ChevronsUpDown} label={allOpen ? 'Fechar todos os locais' : 'Abrir todos os locais'} onClick={() => setExpanded(allOpen ? new Set() : new Set(layout.groups.map((g) => g.site.id)))} />
       </div>
     </div>

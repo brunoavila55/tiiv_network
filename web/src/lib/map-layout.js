@@ -45,9 +45,17 @@ export function pathColumns(paths) {
   return { ids, column }
 }
 
-export function layoutMap({ devices, paths, sites }, expanded) {
+/** Free spot for a box dropped at x, y: aligned to a small grid and inside the map. */
+export const snap = (n) => Math.min(20000, Math.max(-20000, Math.round(n / 8) * 8))
+
+const touches = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+
+/** Devices in `positions` stay where the user put them. The others are placed around them. */
+export function layoutMap({ devices, paths, sites, positions = [] }, expanded) {
   const nodes = new Map()
   const byId = new Map(devices.map((d) => [d.id, d]))
+  const fixed = new Map(positions.filter((p) => byId.has(p.device_id)).map((p) => [p.device_id, { x: p.x, y: p.y, ...NODE }]))
+  const obstacle = (box) => [...fixed.values()].find((f) => touches(f, box))
   let { ids, column } = pathColumns(paths)
   ids = ids.filter((id) => byId.has(id))
   if (!ids.length) {
@@ -58,9 +66,11 @@ export function layoutMap({ devices, paths, sites }, expanded) {
   }
   const taken = new Set()
   const row = new Map()
+  const slot = (id, r) => ({ x: column.get(id) * (NODE.w + GAP.x), y: r * (NODE.h + GAP.y), ...NODE })
   const place = (id, wanted) => {
     let r = wanted
-    while (taken.has(`${column.get(id)}:${r}`)) r++
+    // A fixed device keeps its automatic slot reserved, so the others do not move when it is dragged.
+    while (taken.has(`${column.get(id)}:${r}`) || (!fixed.has(id) && obstacle(slot(id, r)))) r++
     taken.add(`${column.get(id)}:${r}`)
     row.set(id, r)
   }
@@ -78,12 +88,12 @@ export function layoutMap({ devices, paths, sites }, expanded) {
   let right = 0
   let bottom = 0
   for (const id of ids) {
-    const x = column.get(id) * (NODE.w + GAP.x)
-    const y = row.get(id) * (NODE.h + GAP.y)
-    nodes.set(id, { id, x, y, ...NODE, device: byId.get(id) })
-    right = Math.max(right, x + NODE.w)
-    bottom = Math.max(bottom, y + NODE.h)
+    const box = slot(id, row.get(id))
+    if (!fixed.has(id)) nodes.set(id, { id, ...box, device: byId.get(id) })
+    right = Math.max(right, box.x + NODE.w)
+    bottom = Math.max(bottom, box.y + NODE.h)
   }
+  for (const [id, box] of fixed) nodes.set(id, { id, ...box, device: byId.get(id), fixed: true })
 
   // The rest, grouped by site.
   const groups = []
@@ -98,10 +108,17 @@ export function layoutMap({ devices, paths, sites }, expanded) {
     const cols = open ? Math.min(list.length, Math.max(1, Math.floor((width - 2 * GROUP.pad + SMALL.gap) / (SMALL.w + SMALL.gap)))) : 0
     const w = open ? Math.max(GROUP.w, cols * (SMALL.w + SMALL.gap) - SMALL.gap + 2 * GROUP.pad) : GROUP.w
     const h = open ? GROUP.head + Math.ceil(list.length / cols) * (SMALL.h + SMALL.gap) - SMALL.gap + GROUP.pad : GROUP.h
-    if (x > 0 && x + w > width) {
-      x = 0
-      y += line + GROUP.gap
-      line = 0
+    for (;;) {
+      if (x > 0 && x + w > width) {
+        x = 0
+        y += line + GROUP.gap
+        line = 0
+      }
+      const hit = obstacle({ x, y, w, h })
+      if (!hit) break
+      x = hit.x + hit.w + GROUP.gap
+      // Nothing fits beside it on this line: go below the device.
+      if (x + w > width) line = Math.max(line, hit.y + hit.h - y)
     }
     groups.push({ key: s.id ?? 'sem', site: s, x, y, w, h, open, devices: list })
     if (open) {
@@ -114,7 +131,13 @@ export function layoutMap({ devices, paths, sites }, expanded) {
     right = Math.max(right, x - GROUP.gap)
     bottom = Math.max(bottom, y + h)
   }
-  return { nodes, groups, width: right, height: bottom }
+  const left = Math.min(0, ...[...fixed.values()].map((f) => f.x))
+  const top = Math.min(0, ...[...fixed.values()].map((f) => f.y))
+  for (const f of fixed.values()) {
+    right = Math.max(right, f.x + f.w)
+    bottom = Math.max(bottom, f.y + f.h)
+  }
+  return { nodes, groups, left, top, width: right - left, height: bottom - top }
 }
 
 /** One line per pair of boxes on screen. Links hidden inside a closed site are summed up. */

@@ -12,7 +12,7 @@ const compare = (a, b) => {
 
 /**
  * Sortable table with a fixed header. Only visible rows are rendered above 200 rows.
- * columns: [{key, label, value(row), cell(row), width, hide}] ; the first column names the row.
+ * columns: [{key, label, value(row), cell(row), width, hide, head}]; `head` replaces the sort button ; the first column names the row.
  */
 export function DataTable({ columns, rows, sort, onSort, rowKey = (r) => r.id, label, rowHeight = 48 }) {
   const parent = useRef(null)
@@ -39,10 +39,10 @@ export function DataTable({ columns, rows, sort, onSort, rowKey = (r) => r.id, l
               const on = c.key === key
               return (
                 <th key={c.key} scope="col" aria-sort={on ? (dir === 'desc' ? 'descending' : 'ascending') : undefined} style={{ width: c.width }} className={cx('sticky top-0 z-10 border-b border-line bg-surface-2 text-left font-medium first:pl-2 lg:first:pl-4', c.hide)}>
-                  <button type="button" onClick={() => onSort(on && dir !== 'desc' ? `${c.key}:desc` : c.key)} className="flex h-9 w-full items-center gap-1 px-2 whitespace-nowrap text-ink-2 -outline-offset-2 hover:text-ink">
+                  {c.head ?? <button type="button" onClick={() => onSort(on && dir !== 'desc' ? `${c.key}:desc` : c.key)} className="flex h-9 w-full items-center gap-1 px-2 whitespace-nowrap text-ink-2 -outline-offset-2 hover:text-ink">
                     {c.label}
                     {on && (dir === 'desc' ? <ArrowDown size={14} aria-hidden /> : <ArrowUp size={14} aria-hidden />)}
-                  </button>
+                  </button>}
                 </th>
               )
             })}

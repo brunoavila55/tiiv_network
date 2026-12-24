@@ -28,6 +28,7 @@ export function createDemo({ devices: total = 60, empty = false, loggedIn = true
       return { position: i, device: ref(dev(d)), link_id: link?.id ?? null, missing_link: Boolean(next && !link) }
     }),
   })
+  let positions = []
   let paths = empty ? [] : pathSeed.map(([n, k, ids], i) => makePath(i + 1, n, k, ids))
   const findings = empty ? [] : findingSeed.map((f) => ({ ...f, deviceIds: f.devices }))
   const users = [{ id: 1, username: 'ana', name: 'Ana Souza', created_at: ago(900), disabled_at: null }]
@@ -151,6 +152,14 @@ export function createDemo({ devices: total = 60, empty = false, loggedIn = true
       devices.push(d)
       return deviceView(d)
     }],
+    ['POST', '/devices/site', ({ body }) => {
+      const s = sites.find((x) => x.id === body.site_id)
+      for (const i of body.device_ids) Object.assign(dev(i), { site_id: s?.id ?? null, site_name: s?.name ?? null })
+      return { updated: body.device_ids.length }
+    }],
+    ['PUT', '/map/positions/(\\d+)', ({ id, body }) => ((positions = [...positions.filter((p) => p.device_id !== id), { device_id: id, ...body }]), null)],
+    ['DELETE', '/map/positions/(\\d+)', ({ id }) => ((positions = positions.filter((p) => p.device_id !== id)), null)],
+    ['DELETE', '/map/positions', () => ((positions = []), null)],
     ['GET', '/devices/(\\d+)', ({ id }) => ({ ...deviceView(dev(id)), addresses: [], paths: paths.filter((p) => p.hops.some((h) => h.device.id === id)) })],
     ['PATCH', '/devices/(\\d+)', ({ id, body }) => deviceView(Object.assign(dev(id), body))],
     ['GET', '/devices/(\\d+)/backups', ({ id }) => ({ items: dev(id).current_backup_id ? [backup(dev(id)), backup(dev(id), { id: 5000 + id, version: 2, uploaded_at: ago(900) })] : [] })],
@@ -215,7 +224,7 @@ export function createDemo({ devices: total = 60, empty = false, loggedIn = true
     ['GET', '/map', () => {
       const live = links.filter((l) => l.status !== 'rejeitada')
       const linked = new Set(live.filter((l) => l.status === 'confirmada').flatMap((l) => [l.device_a.id, l.device_b.id]))
-      return { devices: devices.map(deviceView), links: live, paths, sites, unlinked_ids: devices.filter((d) => !linked.has(d.id)).map((d) => d.id) }
+      return { devices: devices.map(deviceView), links: live, paths, sites, positions, unlinked_ids: devices.filter((d) => !linked.has(d.id)).map((d) => d.id) }
     }],
     ['GET', '/logs/status', () => ({ enabled: false, listen: ':5514', retention_days: 30, max_gb: 20, used_bytes: 0, dropped: [], unknown_sources: [], main_path_devices: [] })],
   ]

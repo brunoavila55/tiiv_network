@@ -1,14 +1,48 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api } from '../lib/api'
+import { plural } from '../lib/format'
 import { ROLES, roleLabel, VENDORS, vendorLabel } from '../lib/labels'
 import { Combobox } from './combobox'
 import { Button, Dialog, Field, Input, Select, useAction } from './ui'
 
+/** List of sites that also creates the one that was typed. */
+function SitePicker({ value, onChange, ...rest }) {
+  const { run } = useAction()
+  const sites = useQuery({ queryKey: ['sites'], queryFn: () => api('/sites') })
+  const create = async (name) => {
+    const s = await run(() => api('/sites', { method: 'POST', body: { name } }), { refresh: ['sites'] })
+    if (s) onChange(s.id)
+  }
+  return <Combobox {...rest} placeholder="Cidade ou POP" value={value} onChange={onChange} onCreate={create} options={(sites.data?.items ?? []).map((s) => ({ value: s.id, label: s.name }))} />
+}
+
+/** Puts several devices in the same site. */
+export function SiteDialog({ ids, onClose, onSaved }) {
+  const { run, busy } = useAction()
+  const [site, setSite] = useState(null)
+  const submit = async (e) => {
+    e.preventDefault()
+    const ok = await run(() => api('/devices/site', { method: 'POST', body: { device_ids: ids, site_id: site } }), {
+      refresh: ['devices', 'device', 'map', 'overview', 'sites'],
+      success: `Local definido em ${plural(ids.length, 'equipamento', 'equipamentos')}.`,
+    })
+    if (!ok) return
+    onSaved()
+    onClose()
+  }
+  return (
+    <Dialog title={`Local de ${plural(ids.length, 'equipamento', 'equipamentos')}`} onClose={onClose} footer={<><Button onClick={onClose}>Cancelar</Button><Button look="primary" type="submit" form="local" busy={busy} disabled={!site}>Salvar</Button></>}>
+      <form id="local" onSubmit={submit} className="min-h-72">
+        <Field label="Local" hint="Digite a cidade ou o POP. Se ainda não existir, escolha Criar.">{(p) => <SitePicker {...p} value={site} onChange={setSite} />}</Field>
+      </form>
+    </Dialog>
+  )
+}
+
 /** Creates a device without backup, or edits an existing one. */
 export function DeviceDialog({ device, name: initialName = '', onClose, onSaved }) {
   const { run, busy } = useAction()
-  const sites = useQuery({ queryKey: ['sites'], queryFn: () => api('/sites') })
   const [form, setForm] = useState({
     name: device?.name ?? initialName,
     role: device?.role ?? 'outro',
@@ -17,10 +51,6 @@ export function DeviceDialog({ device, name: initialName = '', onClose, onSaved 
     model: device?.model ?? '',
   })
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
-  const createSite = async (name) => {
-    const s = await run(() => api('/sites', { method: 'POST', body: { name } }), { refresh: ['sites'] })
-    if (s) setForm((f) => ({ ...f, site_id: s.id }))
-  }
   const submit = async (e) => {
     e.preventDefault()
     const r = await run(() => api(device ? `/devices/${device.id}` : '/devices', { method: device ? 'PATCH' : 'POST', body: { ...form, name: form.name.trim() } }), {
@@ -54,9 +84,7 @@ export function DeviceDialog({ device, name: initialName = '', onClose, onSaved 
           )}
         </Field>
         <Field label="Local" optional>
-          {(p) => (
-            <Combobox {...p} placeholder="Cidade ou POP" value={form.site_id} onChange={(v) => setForm({ ...form, site_id: v })} onCreate={createSite} options={(sites.data?.items ?? []).map((s) => ({ value: s.id, label: s.name }))} />
-          )}
+          {(p) => <SitePicker {...p} value={form.site_id} onChange={(v) => setForm((f) => ({ ...f, site_id: v }))} />}
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Marca" optional>

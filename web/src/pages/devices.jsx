@@ -1,15 +1,17 @@
 import { useQuery } from '@tanstack/react-query'
-import { ArrowUpToLine, Plus, Search, Server, Upload, X } from 'lucide-react'
+import { ArrowUpToLine, MapPin, Plus, Search, Server, Upload, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { DataTable } from '../components/data-table'
-import { DeviceDialog } from '../components/device-form'
+import { DeviceDialog, SiteDialog } from '../components/device-form'
 import { devicesQuery } from '../components/device-picker'
 import { Button, buttonClass, Coverage, EmptyState, Input, PageHeader, QueryState, Segmented, Select, SeverityIcon, useAction } from '../components/ui'
 import { api } from '../lib/api'
 import { fmtAgo, fold, plural } from '../lib/format'
 import { useFilters, useTitle } from '../lib/hooks'
 import { readingLabel, ROLES, roleLabel, vendorLabel } from '../lib/labels'
+
+const NO_SITE = '-' // value of the filter for devices without a site
 
 const COLUMNS = [
   {
@@ -75,6 +77,8 @@ export default function DevicesPage() {
   useTitle('Equipamentos')
   const f = useFilters()
   const [creating, setCreating] = useState(false)
+  const [marked, setMarked] = useState(() => new Set())
+  const [placing, setPlacing] = useState(false)
   const q = useQuery(devicesQuery)
   const reading = f.get('leitura')
   const queueView = reading === 'fila'
@@ -86,13 +90,33 @@ export default function DevicesPage() {
     const words = fold(text).split(/\s+/).filter(Boolean)
     return (all ?? []).filter(
       (d) =>
-        (!role || d.role === role) && (!site || d.site_name === site) && (!reading || queueView || d.reading === reading) &&
+        (!role || d.role === role) && (!site || (site === NO_SITE ? !d.site_id : d.site_name === site)) && (!reading || queueView || d.reading === reading) &&
         words.every((w) => fold([d.name, d.hostname, d.model, d.serial, vendorLabel(d.vendor), d.site_name].join(' ')).includes(w)),
     )
   }, [all, text, role, site, reading, queueView])
   const sites = useMemo(() => [...new Set((all ?? []).map((d) => d.site_name).filter(Boolean))].sort(), [all])
   const filtered = text || role || site || (reading && !queueView)
-  const sort = f.get('ordem')
+  const sort = f.get('ordem') || 'name'
+  // Only what is on the list counts: a filter must not hide something about to change.
+  const chosen = useMemo(() => rows.filter((d) => marked.has(d.id)), [rows, marked])
+  const columns = useMemo(() => {
+    const toggle = (id) =>
+      setMarked((s) => {
+        const n = new Set(s)
+        if (!n.delete(id)) n.add(id)
+        return n
+      })
+    const every = rows.length > 0 && chosen.length === rows.length
+    const box = 'size-4 cursor-pointer accent-(--action)'
+    return [
+      {
+        key: 'mark', width: 44, value: () => 0,
+        head: <label className="grid size-9 cursor-pointer place-items-center"><input type="checkbox" className={box} aria-label="Marcar todos da lista" checked={every} ref={(el) => el && (el.indeterminate = chosen.length > 0 && !every)} onChange={() => setMarked(every ? new Set() : new Set(rows.map((d) => d.id)))} /></label>,
+        cell: (d) => <label className="-ml-2 grid size-9 cursor-pointer place-items-center"><input type="checkbox" className={box} aria-label={`Marcar ${d.name}`} checked={marked.has(d.id)} onChange={() => toggle(d.id)} /></label>,
+      },
+      ...COLUMNS,
+    ]
+  }, [rows, chosen, marked])
   return (
     <div className="flex h-full flex-col">
       <PageHeader title="Equipamentos">
@@ -115,6 +139,7 @@ export default function DevicesPage() {
               </Select>
               <Select aria-label="Local" value={site} onChange={(e) => f.set({ local: e.target.value })}>
                 <option value="">Local</option>
+                <option value={NO_SITE}>Sem local</option>
                 {sites.map((s) => <option key={s}>{s}</option>)}
               </Select>
               <Select aria-label="Leitura" value={reading} onChange={(e) => f.set({ leitura: e.target.value })}>
@@ -134,7 +159,14 @@ export default function DevicesPage() {
                 <EmptyState icon={Search} title="Nenhum equipamento com esses filtros" />
               ) : (
                 <>
-                  <DataTable label="Equipamentos" columns={COLUMNS} rows={rows} sort={sort} onSort={(v) => f.set({ ordem: v })} rowHeight={48} />
+                  <DataTable label="Equipamentos" columns={columns} rows={rows} sort={sort} onSort={(v) => f.set({ ordem: v })} rowHeight={48} />
+                  {(chosen.length > 0 || site === NO_SITE) && (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line bg-surface-2 px-4 py-2 text-sm lg:px-6">
+                      <span className="font-medium">{chosen.length ? plural(chosen.length, 'marcado', 'marcados') : 'Marque os equipamentos que ficam no mesmo lugar.'}</span>
+                      <Button size="sm" look="primary" icon={MapPin} disabled={!chosen.length} onClick={() => setPlacing(true)}>Definir local</Button>
+                      {chosen.length > 0 && <Button size="sm" look="quiet" onClick={() => setMarked(new Set())}>Desmarcar</Button>}
+                    </div>
+                  )}
                   <p role="status" className="border-t border-line bg-surface px-4 py-2 text-xs text-ink-2 lg:px-6">{filtered ? `${rows.length} de ` : ''}{plural(d.items.length, 'equipamento', 'equipamentos')}</p>
                 </>
               )
@@ -142,6 +174,7 @@ export default function DevicesPage() {
           </QueryState>
         </>
       )}
+      {placing && <SiteDialog ids={chosen.map((d) => d.id)} onClose={() => setPlacing(false)} onSaved={() => setMarked(new Set())} />}
       {creating && <DeviceDialog onClose={() => setCreating(false)} />}
     </div>
   )
