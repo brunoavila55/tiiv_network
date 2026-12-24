@@ -84,16 +84,43 @@ func check(t *testing.T, lines []string, rules []Rule) Result {
 	return r
 }
 func FuzzApply(f *testing.F) {
-	for _, s := range []string{"a", "password=foo", `password="abc`, "pass\\\n word=x", "-----BEGIN CERTIFICATE-----", "/snmp community\nadd name=x", "custom=xyz", "password 7 x", "https://a:p@example.org"} {
+	for _, s := range []string{"a", "foobarpassword=abc", "password=foo", `password="abc`, "pass\\\n word=x", "-----BEGIN CERTIFICATE-----", "/snmp community\nadd name=x", "custom=xyz", "password 7 x", "https://a:p@example.org"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
 		const planted = "FuzzPlanted9a4"
 		s = strings.ReplaceAll(s, planted, "x")
-		lines := append([]string{"set password=" + planted}, strings.Split(s, "\n")...)
+		command := "set password=" + planted
+		cut := len(s) % len(command)
+		lines := append([]string{command[:cut] + `\`, strings.Repeat(" ", 1+len(s)%10) + command[cut:]}, strings.Split(s, "\n")...)
 		out := check(t, lines, []Rule{{Literal: "foobar", KeyPrefix: "custom="}})
-		if strings.Contains(strings.Join(out.Lines, "\n"), planted) {
+		if len(out.Masks) == 0 || out.Masks[0].Line > 2 || strings.Contains(strings.Join(out.Lines, "\n"), planted) {
 			t.Fatal("planted value escaped")
 		}
 	})
+}
+
+func TestScriptAndProtocolVariants(t *testing.T) {
+	for _, s := range []string{
+		`Authorization: Bearer Ex4mple!`,
+		`source=":local pass \"Ex4mple!\"; :put \\$pass"`,
+		`/tool fetch url="https://example.org/?api_key=Ex4mple!&v=1"`,
+		`comment="senha antiga: Ex4mple!"`,
+		`ldp md5 cipher Ex4mple!`,
+		`ip ospf message-digest-key 20 md5 7 Ex4mple!`,
+		`radius-server shared-key simple Ex4mple!`,
+		`authentication-key Ex4mple!;`,
+		`neighbor 192.0.2.1 password 0 Ex4mple!`,
+		`ipsec pre-shared-key ascii Ex4mple!`,
+		`admin_password=Ex4mple!`,
+	} {
+		r := check(t, []string{s}, nil)
+		if len(r.Masks) != 1 || !strings.Contains(r.Lines[0], "1119b443") || strings.Contains(r.Lines[0], "Ex4mple!") {
+			t.Errorf("unmasked value in %q", s)
+		}
+	}
+	r := check(t, []string{`source=":local password \"abc\\\"Ex4mple!\";"`}, nil)
+	if strings.Contains(r.Lines[0], "Ex4mple!") {
+		t.Error("embedded quote ended payload")
+	}
 }

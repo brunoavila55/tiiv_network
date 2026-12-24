@@ -72,7 +72,7 @@ func (e *Engine) Apply(lines []string, rules []Rule) Result {
 			continue
 		}
 		end := i + 1
-		for end < len(lines) && strings.HasSuffix(lines[end-1], `\`) {
+		for end < len(lines) && strings.HasSuffix(lines[end-1], `\`) && !pemStart.MatchString(lines[end]) {
 			end++
 		}
 		group := r.Lines[i:end]
@@ -80,10 +80,31 @@ func (e *Engine) Apply(lines []string, rules []Rule) Result {
 		if strings.HasPrefix(strings.TrimSpace(s), "/") {
 			snmp = snmpMenu.MatchString(s)
 		}
-		scan := marker.ReplaceAllStringFunc(s, func(m string) string { return strings.Repeat("!", len(m)) })
+		scan := s
+		if strings.Contains(s, "[SEGREDO:") {
+			scan = marker.ReplaceAllStringFunc(s, func(m string) string { return strings.Repeat("!", len(m)) })
+		}
 		found := credentials(scan, snmp)
+		var manual []interval
 		for _, x := range extras {
-			found = merge(found, x.matches(scan))
+			manual = merge(manual, x.matches(scan))
+		}
+		if len(manual) > 0 {
+			// A literal can end exactly where a previously unrecognized
+			// keyword begins. Account for the new word boundary immediately,
+			// retaining every match found in the original document.
+			projected := []byte(scan)
+			for _, v := range manual {
+				for j := v.start; j < v.end; j++ {
+					projected[j] = '!'
+				}
+			}
+			view := string(projected)
+			found = merge(found, manual)
+			found = merge(found, credentials(view, snmp))
+			for _, x := range extras {
+				found = merge(found, x.matches(view))
+			}
 		}
 		if len(found) > 0 {
 			e.replace(group, s, parts, found)
@@ -95,6 +116,8 @@ func (e *Engine) Apply(lines []string, rules []Rule) Result {
 	}
 	return r
 }
+
+var commandVerb = regexp.MustCompile(`(?i)(?:^|\s)(?:set|add)$`)
 
 type part struct{ offset, indent, length int }
 
@@ -108,9 +131,10 @@ func join(lines []string) (string, []part) {
 		s := line
 		if i > 0 {
 			s = strings.TrimLeft(s, " \t")
-			// Export wraps at four-space tab stops. Preserve a separator
-			// carried onto the next line after the indentation.
-			if n := len(line) - len(s); n >= 4 && n%4 == 1 {
+			// A wrap after the command verb can carry its separator
+			// onto the next line. Otherwise all indentation is formatting.
+			previous := strings.TrimSuffix(lines[i-1], `\`)
+			if n := len(line) - len(s); n > 0 && commandVerb.MatchString(previous) {
 				s = line[n-1:]
 			}
 		}
@@ -177,7 +201,7 @@ func (e *Engine) replace(lines []string, s string, parts []part, found []interva
 	}
 }
 
-var safeTail = regexp.MustCompile(`(?i)^(?:(?:-auth|\s+temp(?:orária)?)?\s*[:=]?\s*["\x27]?\[SEGREDO:|-policy\b|-list\b|\s*[:=]\s*(?:""|'')|\s*[:= ]?\s*(?:(?:read|write|simple|cipher|irreversible-cipher|encrypted|md5|[0-9]+)\s+){0,4}[\\'"]*\[SEGREDO:|\s*[:= ]?\s*['"]?\\$)`)
+var safeTail = regexp.MustCompile(`(?i)^(?:(?:-auth|\s+(?:temp(?:orária)?|antiga|nova|provisória))?\s*[:=]?\s*["\x27]?\[SEGREDO:|-policy\b|-list\b|\s*[:=]\s*(?:""|'')|\s*[:= ]?\s*(?:(?:read|write|simple|cipher|irreversible-cipher|encrypted|md5|[0-9]+)\s+){0,4}[\\'"]*\[SEGREDO:|\s*[:= ]?\s*['"]?\\$)`)
 
 func (r *Result) inspect(line int, s string) {
 	// Convert offsets incrementally, so many matches on one line stay linear.

@@ -6,7 +6,7 @@ import (
 )
 
 var (
-	marker   = regexp.MustCompile(`\[SEGREDO:([a-z]+):[0-9a-f]{8}\]`)
+	marker   = regexp.MustCompile(`\[SEGREDO:(senha|psk|community|chave|hash|certificado|token|usuario|regra):[0-9a-f]{8}\]`)
 	pemStart = regexp.MustCompile(`-----BEGIN [A-Z0-9 -]+-----`)
 	pemEnd   = regexp.MustCompile(`-----END [A-Z0-9 -]+-----`)
 	snmpMenu = regexp.MustCompile(`(?i)^\s*/snmp[ /]community(?:\s|$)`)
@@ -14,11 +14,11 @@ var (
 	// A keyword must end before a separator. In particular, password-policy,
 	// community-list and authentication-mode are not credentials.
 	keyword = regexp.MustCompile(`(?i)\b(` +
-		`(?:encrypted-|plain-text-|user-|admin-|login-|enable-|ftp-|pppoe-|auth-|priv-|authentication-|privacy-)?password(?:-hash|-auth)?|passwd|pwd|senha(?:\s+temp(?:orária)?)?|passphrase|pass-phrase|` +
+		`(?:(?:encrypted|plain-text|user|admin|login|enable|ftp|pppoe|auth|priv|authentication|privacy)[-_])?password(?:-hash|-auth)?|passwd|pwd|pass|senha(?:\s+(?:temp(?:orária)?|antiga|nova|provisória))?|passphrase|pass-phrase|` +
 		`(?:radius-server |radius-|shared-|client[-_]|api[-_]|ipsec-)?secret|(?:wpa2?-|wifi-|ipsec-)?pre-?shared-key|(?:wpa2?[-_])?psk|security-key|securityname|(?:local|global|set) cert(?:ificate)?|` +
 		`(?:private|shared|auth|authentication|privacy|encryption|md5|tcp-md5|tcp|static|wep|radius|ospf|bgp|ldp)[-_]?key[0-9]?|key-string|key|community|community-string|` +
-		`(?:access[-_]?|auth[-_]?|api[-_]?|bot[-_]?|refresh[-_]?)?token|api[-_]?key|authorization|bearer|chave|segredo|contraseña|` +
-		`(?:authentication-mode|authentication|auth)\s+(?:md5|hmac-sha256|simple)|irreversible-cipher|cipher` +
+		`(?:access[-_]?|auth[-_]?|api[-_]?|bot[-_]?|refresh[-_]?)?token|api[-_.]?key|authorization|bearer|chave|segredo|contraseña|` +
+		`(?:authentication-mode|authentication|auth)\s+(?:md5|hmac-sha256|simple)|irreversible-cipher|cipher|md5-password|tcp-md5|(?:ldp|ospf|bgp) md5` +
 		`)(\s*[:=]\s*|\s+)`)
 	qualifier    = regexp.MustCompile(`(?i)^(?:read|write|ro|rw|simple|irreversible-cipher|cipher|encrypted|clear|plaintext|plain-text|ascii|hex|md5|sha[0-9]*|aes128|bearer|basic|0|5|6|7|8|9)\s+`)
 	keyID        = regexp.MustCompile(`^\d+\s+`)
@@ -67,6 +67,12 @@ func value(s string, start int, kind string) interval {
 				return interval{start, i, kind}
 			}
 			if s[i] == '\\' {
+				// In an embedded quoted value, three backslashes and a
+				// quote represent a literal quote, not the closing delimiter.
+				if len(q) == 2 && strings.HasPrefix(s[i:], `\\`+q) {
+					i += 3
+					continue
+				}
 				i++
 			}
 		}
@@ -105,7 +111,10 @@ func credentials(s string, snmp bool) []interval {
 		key := strings.ToLower(s[m[2]:m[3]])
 		i := m[1]
 		assignment := strings.ContainsAny(s[m[4]:i], "=:")
-		if !assignment {
+		if !assignment || key == "authorization" {
+			if key == "pass" && m[0] >= 6 && strings.EqualFold(s[m[0]-6:m[0]], "allow-") {
+				continue
+			}
 			before := strings.ToLower(strings.TrimSpace(s[max(0, m[0]-32):m[0]]))
 			if (key == "psk" || strings.HasSuffix(key, "-psk")) && strings.HasSuffix(before, "=") {
 				continue
@@ -115,10 +124,11 @@ func credentials(s string, snmp bool) []interval {
 				continue
 			}
 			if strings.Contains(key, "md5") || strings.Contains(key, "sha256") || key == "key" {
-				if id := keyID.FindString(s[i:]); id != "" {
+				if id := keyID.FindString(s[i:]); id != "" && i+len(id) < len(s) {
 					i += len(id)
 				}
 			}
+			// Encoding tags only modify whitespace-delimited values.
 			for j := 0; j < 4; j++ {
 				q := qualifier.FindString(s[i:])
 				if q == "" || i+len(q) == len(s) {
