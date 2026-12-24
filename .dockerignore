@@ -1,0 +1,11 @@
+*
+!cmd
+!internal
+!migrations
+!web
+!logo
+!go.mod
+!go.sum
+web/node_modules
+web/dist/app
+web/public/brand

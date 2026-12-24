@@ -1,0 +1,14 @@
+version: "2"
+linters:
+  default: standard
+  enable: [bodyclose, errorlint, gosec, misspell, revive, rowserrcheck, unconvert]
+  settings:
+    gosec:
+      excludes: [G104, G115]
+    misspell:
+      ignore-rules: [mensagem]
+  exclusions:
+    generated: lax
+    rules:
+      - path: _test\.go
+        linters: [gosec, revive]
