@@ -19,7 +19,7 @@ var (
 		`(?:private|shared|auth|authentication|privacy|encryption|md5|tcp-md5|tcp|static|wep|radius|ospf|bgp|ldp)[-_]?key[0-9]?|key-string|key|community|community-string|` +
 		`(?:access[-_]?|auth[-_]?|api[-_]?|bot[-_]?|refresh[-_]?)?token|api[-_.]?key|authorization|bearer|chave|segredo|contraseña|` +
 		`(?:authentication-mode|authentication|auth)\s+(?:md5|hmac-sha256|simple)|irreversible-cipher|cipher|md5-password|tcp-md5|(?:ldp|ospf|bgp) md5` +
-		`)(\s*[:=]\s*|\s+)`)
+		`)((?:\\?["'])?\s*[:=]\s*|\s+)`)
 	qualifier    = regexp.MustCompile(`(?i)^(?:read|write|ro|rw|simple|irreversible-cipher|cipher|encrypted|clear|plaintext|plain-text|ascii|hex|md5|sha[0-9]*|aes128|bearer|basic|0|5|6|7|8|9)\s+`)
 	keyID        = regexp.MustCompile(`^\d+\s+`)
 	bgpCommunity = regexp.MustCompile(`^\d+:\d+(?::\d+)?(?:$|[,; \t])`)
