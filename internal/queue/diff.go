@@ -1,28 +1,31 @@
 package queue
 
-import (
-	"slices"
+import "slices"
 
-	"github.com/brunoavila55/tiiv_network/internal/backup"
-)
+// SetDiff installs the backup service's zero-context diff before any uploads.
+// Inverting this dependency avoids a cycle: backup release calls Enqueue.
+func SetDiff(fn func(old, current []string) (removed, added []int)) {
+	diff = fn
+}
+
+var diff func(old, current []string) (removed, added []int)
 
 // lineMap returns one-based destinations, zero for removed or changed lines.
 // Zero-context hunks omit unchanged lines, so walk the gaps between edits.
 func lineMap(old, current []string) []int32 {
-	hunks := backup.Diff(old, current, 0)
-	if len(hunks) == 0 && !slices.Equal(old, current) {
+	if diff == nil {
+		return matchLines(old, current)
+	}
+	oldEdits, newEdits := diff(old, current)
+	if len(oldEdits)+len(newEdits) == 0 && !slices.Equal(old, current) {
 		return matchLines(old, current)
 	}
 	removed, added := make([]bool, len(old)+1), make([]bool, len(current)+1)
-	for _, h := range hunks {
-		for _, line := range h.Lines {
-			switch line.Op {
-			case "-":
-				removed[*line.OldLine] = true
-			case "+":
-				added[*line.NewLine] = true
-			}
-		}
+	for _, i := range oldEdits {
+		removed[i] = true
+	}
+	for _, i := range newEdits {
+		added[i] = true
 	}
 	m := make([]int32, len(old)+1)
 	for i, j := 1, 1; i <= len(old) && j <= len(current); {
