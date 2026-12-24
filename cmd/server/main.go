@@ -13,8 +13,11 @@ import (
 	"time"
 
 	"github.com/brunoavila55/tiiv_network/internal/auth"
+	"github.com/brunoavila55/tiiv_network/internal/backup"
 	"github.com/brunoavila55/tiiv_network/internal/config"
 	httpapi "github.com/brunoavila55/tiiv_network/internal/http"
+	"github.com/brunoavila55/tiiv_network/internal/mcpserver"
+	"github.com/brunoavila55/tiiv_network/internal/queue"
 	"github.com/brunoavila55/tiiv_network/internal/store"
 	"github.com/brunoavila55/tiiv_network/web"
 )
@@ -49,24 +52,48 @@ func run() error {
 		return err
 	}
 
+	queue.SetDiff(func(old, current []string) (removed, added []int) {
+		for _, h := range backup.Diff(old, current, 0) {
+			for _, line := range h.Lines {
+				switch line.Op {
+				case "-":
+					removed = append(removed, *line.OldLine)
+				case "+":
+					added = append(added, *line.NewLine)
+				}
+			}
+		}
+		return removed, added
+	})
 	q := store.New(db)
 	srv := &httpapi.Server{
 		Cfg: cfg, DB: db, Q: q, Log: log,
 		Auth: auth.NewService(db, cfg.SessionSecret),
 		Web:  web.App(),
 	}
+	srv.MCP = mcpserver.New(db, srv.Auth, cfg.AppBaseURL)
 
 	go func() {
+		sweep := time.NewTicker(time.Minute)
+		defer sweep.Stop()
 		t := time.NewTicker(time.Hour)
 		defer t.Stop()
-		for {
+		cleanup := func() {
 			if err := q.DeleteExpiredSessions(ctx); err != nil && ctx.Err() == nil {
 				log.Error("delete expired sessions", "error", err)
+			}
+		}
+		cleanup()
+		for {
+			if err := q.QueueExpire(ctx); err != nil && ctx.Err() == nil {
+				log.Error("expire queue reservations", "error", err)
 			}
 			select {
 			case <-ctx.Done():
 				return
 			case <-t.C:
+				cleanup()
+			case <-sweep.C:
 			}
 		}
 	}()

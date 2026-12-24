@@ -64,6 +64,7 @@ func (s *Server) Handler() http.Handler {
 			r.Use(s.requireSession)
 			s.authRoutes(r)
 			s.backupRoutes(r)
+			s.queueRoutes(r)
 			s.deviceRoutes(r)
 			s.topologyRoutes(r)
 			s.findingRoutes(r)
