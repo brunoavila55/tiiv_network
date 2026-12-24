@@ -25,7 +25,7 @@ var (
 	bgpCommunity = regexp.MustCompile(`^\d+:\d+(?::\d+)?(?:$|[,; \t])`)
 	urlLogin     = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://([^\s/@:"']+):([^\s/"']+)@`)
 	botToken     = regexp.MustCompile(`(?i)/bot([0-9]+:[a-z0-9_-]+)`)
-	suspicious   = regexp.MustCompile(`(?i)\b(?:pass(?:word|wd|phrase)?|pwd|senha[s]?|segredo[s]?|chave[s]?|secret[s]?|token[s]?|credencia(?:l|is)|credential[s]?|psk|api[-_]?key|private[-_]?key|community|contraseña)\b`)
+	suspicious   = regexp.MustCompile(`(?i)\b(?:[a-z0-9]+[_.])*(?:pw|pass(?:word|wd|phrase)?|pwd|senha[s]?|segredo[s]?|chave[s]?|secret[s]?|token[s]?|credencia(?:l|is)|credential[s]?|psk|api[-_]?key|private[-_]?key|community|contraseña)\b`)
 	blob         = regexp.MustCompile(`[a-zA-Z0-9+/_=-]{28,}`)
 	publicKey    = regexp.MustCompile(`(?i)\bpublic[-_]?key\s*[:= ]\s*["']?$`)
 )
@@ -167,7 +167,7 @@ func credentials(s string, snmp bool) []interval {
 	for _, m := range botToken.FindAllStringSubmatchIndex(s, -1) {
 		bots = append(bots, interval{m[2], m[3], "token"})
 	}
-	return merge(out, merge(urls, bots))
+	return merge(merge(out, otherFormats(s)), merge(urls, bots))
 }
 
 // merge unions two ordered sets. An overlapping user rule must never
