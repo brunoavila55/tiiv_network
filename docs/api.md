@@ -98,7 +98,7 @@ Erros próprios do upload (422): `arquivo_binario`, `backup_mikrotik` (ensina `/
 | `GET /links?status=&device_id=` | `{items:[Link]}` (padrão: todas menos as rejeitadas) |
 | `POST /links` | `{device_a_id, device_b_id, interface_a?, interface_b?, kind?, role?, capacity_mbps?, note?}` → `Link`. 409 `ligacao_repetida`; 422 `mesmo_equipamento` |
 | `PATCH /links/{id}` · `DELETE /links/{id}` | mesmos campos opcionais |
-| `POST /links/{id}/confirm` · `POST /links/{id}/reject` | sugestões |
+| `POST /links/{id}/confirm` · `POST /links/{id}/reject` | sugestões. Responde `200` com a `Link` |
 | `POST /links/suggest` | Procura sugestões no inventário → `{created: int}` |
 | `GET /paths` · `POST /paths` · `PATCH /paths/{id}` · `DELETE /paths/{id}` | Corpo: `{name, kind, note?, device_ids:[int], create_missing_links?: bool}`. A ligação de cada passo é achada pelo par |
 | `POST /paths/order` | `{ids:[int]}` ordem de importância |
@@ -114,7 +114,7 @@ Criar, mudar ou apagar caminho ou função recalcula a prioridade da fila.
 | `GET /findings?severity=a,b&status=a,b&site_id=&device_id=&category=&q=&cursor=` | `{items:[Finding], next_cursor, total, counts:{critica,alta,media,baixa,info}}`. Ordem: severidade, depois mais novo. `counts` ignora só o filtro de severidade |
 | `GET /findings/{id}` | `Finding` + `{description, impact, fix_commands, undo_commands, fix_notes, access_risk_note, status_reason, status_by_name\|null, status_at\|null, previous_status\|null, check_id, evidences:[Evidence]}` |
 | `POST /findings/{id}/status` | `{status, reason?}`. `falso_positivo` e `risco_aceito` exigem `reason` |
-| `POST /findings/{id}/undo` | Volta ao status anterior |
+| `POST /findings/{id}/undo` | Volta ao status anterior. Assim como `/status`, responde `200` com o achado |
 
 ```
 Evidence = {id, kind:"config", device: DeviceRef, backup_id, backup_version, is_current: bool, line_start, line_end, note,

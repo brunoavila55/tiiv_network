@@ -394,29 +394,29 @@ Trabalhar em ordem. Só avançar quando os critérios de aceite passarem.
 
 Subir nesta ordem: base e login; envio e mascaramento; mapa, ligações e caminhos; fila e MCP; telas de achados e equipamento; visão geral simples.
 
-- [ ] `docker compose up` sobe o app e aplica as migrações em um banco vazio
-- [ ] Envio de 200 `.txt` de uma vez mostra o resultado de cada um, e uma falha não interrompe o resto
-- [ ] `.txt` de MikroTik v6 e v7, Huawei roteador, switch e OLT, e de marca desconhecida são aceitos
-- [ ] Arquivo binário é recusado com instrução clara
-- [ ] Teste automático confirma que nenhum segredo das fixtures aparece em nenhuma ferramenta MCP
-- [ ] O primeiro arquivo de cada marca e os suspeitos não aparecem no MCP antes de liberados
-- [ ] "Mascarar isto também" vale para os arquivos já enviados e para os próximos
-- [ ] A versão mascarada tem a mesma quantidade de linhas do texto limpo
-- [ ] Usuário cadastra uma ligação informando só os dois equipamentos, e várias em sequência só com o teclado
-- [ ] Ligação com equipamento sem backup funciona; A–B e B–A não duplicam
-- [ ] Usuário cria um caminho principal pelo mapa e pelo Claude Code
-- [ ] A fila começa pelos caminhos principais e continua de onde parou após uma sessão interrompida
-- [ ] Duas sessões ao mesmo tempo não pegam o mesmo arquivo
-- [ ] Claude Code lê um arquivo, grava o inventário e registra um achado com correção e como desfazer
-- [ ] Item com linha inexistente, ou com valor que não está na linha, é recusado
-- [ ] Token revogado ou só de leitura não consegue gravar nada
-- [ ] Claude Code não altera nem apaga ligação confirmada
-- [ ] A interface mostra o achado com o trecho destacado
-- [ ] O mapa com 300 equipamentos abre em até 2 segundos e continua legível
-- [ ] Logo da pasta `logo/` aparece no login, no menu e no favicon, legível nos dois temas
+- [x] `docker compose up` sobe o app e aplica as migrações em um banco vazio
+- [x] Envio de 200 `.txt` de uma vez mostra o resultado de cada um, e uma falha não interrompe o resto
+- [x] `.txt` de MikroTik v6 e v7, Huawei roteador, switch e OLT, e de marca desconhecida são aceitos
+- [x] Arquivo binário é recusado com instrução clara
+- [x] Teste automático confirma que nenhum segredo das fixtures aparece em nenhuma ferramenta MCP
+- [x] O primeiro arquivo de cada marca e os suspeitos não aparecem no MCP antes de liberados
+- [x] "Mascarar isto também" vale para os arquivos já enviados e para os próximos
+- [x] A versão mascarada tem a mesma quantidade de linhas do texto limpo
+- [x] Usuário cadastra uma ligação informando só os dois equipamentos, e várias em sequência só com o teclado
+- [x] Ligação com equipamento sem backup funciona; A–B e B–A não duplicam
+- [x] Usuário cria um caminho principal pelo mapa e pelo Claude Code
+- [x] A fila começa pelos caminhos principais e continua de onde parou após uma sessão interrompida
+- [x] Duas sessões ao mesmo tempo não pegam o mesmo arquivo
+- [x] Claude Code lê um arquivo, grava o inventário e registra um achado com correção e como desfazer
+- [x] Item com linha inexistente, ou com valor que não está na linha, é recusado
+- [x] Token revogado ou só de leitura não consegue gravar nada
+- [x] Claude Code não altera nem apaga ligação confirmada
+- [x] A interface mostra o achado com o trecho destacado
+- [x] O mapa com 300 equipamentos abre em até 2 segundos e continua legível
+- [x] Logo da pasta `logo/` aparece no login, no menu e no favicon, legível nos dois temas
 - [ ] Um usuário novo envia um `.txt` e conecta o Claude Code sem ajuda externa
-- [ ] Da Visão geral ao trecho com problema são no máximo dois cliques
-- [ ] Telas conferidas em 1440 px e 360 px, nos temas claro e escuro, sem quebra de layout
+- [x] Da Visão geral ao trecho com problema são no máximo dois cliques
+- [x] Telas conferidas em 1440 px e 360 px, nos temas claro e escuro, sem quebra de layout
 
 ### P0.1 — Logger
 
