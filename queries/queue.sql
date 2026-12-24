@@ -35,16 +35,16 @@ WHERE i.backup_id=sqlc.arg(old_id)
 ON CONFLICT DO NOTHING;
 
 -- name: QueueReprioritize :exec
-WITH ranked AS (
- SELECT q.id, (row_number() OVER (ORDER BY path.kind,path.position,path.hop,
-  CASE WHEN path.kind IS NULL THEN
-    array_position(ARRAY['core','borda','bng','cgnat','olt','switch','acesso'], d.role)
-  END, q.id))::int AS priority
+-- Rank all hops, including devices that do not have a queue entry yet.
+-- Concurrent uploads therefore assign comparable priorities in separate transactions.
+WITH hops AS (
+ SELECT h.device_id, row_number() OVER (ORDER BY p.kind,p.position,h.position,p.id) AS rank
+ FROM paths p JOIN path_hops h ON p.id=h.path_id
+), ranked AS (
+ SELECT q.id, coalesce(path.rank, (SELECT count(*) FROM hops) +
+   coalesce(array_position(ARRAY['core','borda','bng','cgnat','olt','switch','acesso'],d.role),8))::int AS priority
  FROM reading_queue q JOIN backups b ON b.id=q.backup_id JOIN devices d ON d.id=b.device_id
- LEFT JOIN LATERAL (
-   SELECT p.kind,p.position,h.position AS hop FROM paths p JOIN path_hops h ON p.id=h.path_id
-   WHERE h.device_id=d.id ORDER BY p.kind,p.position,h.position LIMIT 1
- ) path ON true
+ LEFT JOIN (SELECT device_id, min(rank) AS rank FROM hops GROUP BY device_id) path ON path.device_id=d.id
  WHERE b.mcp_liberado
 )
 UPDATE reading_queue q SET priority=r.priority FROM ranked r

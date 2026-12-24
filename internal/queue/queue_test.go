@@ -90,3 +90,13 @@ func TestOrderAndPartialCarry(t *testing.T) {
 		t.Fatal(percent, missing)
 	}
 }
+
+func TestLineMapFromZeroContextEdits(t *testing.T) {
+	previous := diff
+	t.Cleanup(func() { SetDiff(previous) })
+	SetDiff(func(_, _ []string) ([]int, []int) { return []int{2, 4}, []int{1, 3} })
+	got := lineMap([]string{"a", "b", "c", "d", "e"}, []string{"header", "a", "changed", "c", "e"})
+	if fmt.Sprint(got) != "[0 2 0 4 0 5]" {
+		t.Fatal(got)
+	}
+}
