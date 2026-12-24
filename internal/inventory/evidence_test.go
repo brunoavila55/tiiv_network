@@ -14,7 +14,7 @@ func TestEvidence(t *testing.T) {
 			t.Errorf("unexpected %q", value)
 		}
 	}
-	if present("ether10", "ether1", false) || present("ether1", "ether", false) {
+	if present("ether1ether1", "ether1", false) || present("ether10", "ether1", false) || present("ether1", "ether", false) {
 		t.Fatal("substring accepted")
 	}
 	for _, attrs := range []map[string]any{

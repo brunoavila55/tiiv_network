@@ -1,6 +1,7 @@
 package inventory
 
 import (
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/netip"
@@ -14,7 +15,7 @@ import (
 var (
 	continuation = regexp.MustCompile(`\\[ \t]*\n[ \t]*`)
 	vlanRange    = regexp.MustCompile(`(?i)\b([0-9]{1,4})\s*(?:-|to)\s*([0-9]{1,4})\b`)
-	nameField    = regexp.MustCompile(`(nome|name|interface|porta|bridge|vrf|pool|lista|peer|perfil|profile|gateway|next_hop|vizinho|endereco|address|^ip$|^ip_|_ip$)`)
+	nameField    = regexp.MustCompile(`(nome|name|interface|porta|bridge|vrf|pool|lista|peer|perfil|profile|gateway|next_hop|vizinho|neighbor|endereco|endereço|address|hostname|port_name|route_map|routing_table|prefix_list|^ip$|^ip_|_ip$)`)
 )
 
 func attributesPresent(text string, value any, key string, vlan bool) bool {
@@ -41,7 +42,7 @@ func attributesPresent(text string, value any, key string, vlan bool) bool {
 				return false
 			}
 		}
-	case float64, int, int64, int32:
+	case float64, int, int64, int32, json.Number:
 		if strings.Contains(key, "vlan") || vlan && key == "id" {
 			return present(text, fmt.Sprint(v), true)
 		}
@@ -106,17 +107,18 @@ func present(text, value string, vlan bool) bool {
 		}
 	}
 	// A quoted name may contain spaces. Compare whole identifiers, never substrings.
-	for {
-		i := strings.Index(text, value)
+	for offset := 0; ; {
+		i := strings.Index(text[offset:], value)
 		if i < 0 {
 			return false
 		}
+		i += offset
 		before, _ := utf8.DecodeLastRuneInString(text[:i])
 		after, _ := utf8.DecodeRuneInString(text[i+len(value):])
 		if !identifier(before) && !identifier(after) {
 			return true
 		}
-		text = text[i+len(value):]
+		offset = i + len(value)
 	}
 }
 func identifier(r rune) bool {

@@ -100,6 +100,9 @@ func object(m map[string]any) (json.RawMessage, error) {
 }
 
 func validate(it Item, lines []string, delivered queue.Ranges) string {
+	if len(it.Name) > 2000 {
+		return "Reduza o nome a 2.000 bytes e use atributos para os detalhes."
+	}
 	if !slices.Contains([]string{"interface", "ip", "vlan", "rota", "peer_bgp", "ospf", "servico", "firewall", "outro"}, it.Kind) {
 		return "Escolha um dos tipos de inventário disponíveis."
 	}

@@ -156,10 +156,12 @@ func TestFlow(t *testing.T) {
 		{"tipo": "vlan", "nome": "20", "linha_inicio": 4},
 		{"tipo": "interface", "nome": "ether9", "linha_inicio": 1},
 		{"tipo": "interface", "nome": "ether1", "linha_inicio": 1, "atributos": object{"ip": "192.0.2.10"}},
+		{"tipo": "interface", "nome": "ether1", "linha_inicio": 1, "atributos": object{"vlan_id": 999}},
+		{"tipo": "ip", "nome": "192.0.2.1/30", "linha_inicio": 2, "atributos": object{"interface": "ether9"}},
 	}}
 	for range 2 {
 		out := c.call("gravar_inventario", items)
-		if out["gravados"] != float64(2) || len(out["recusados"].([]any)) != 4 {
+		if out["gravados"] != float64(2) || len(out["recusados"].([]any)) != 6 {
 			t.Fatal("item validation failed")
 		}
 	}
