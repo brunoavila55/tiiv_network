@@ -147,6 +147,34 @@ function Rules() {
 const actionText = {
   login: 'entrou', setup: 'criou o primeiro usuário', usuario_criado: 'criou o usuário', usuario_desativado: 'mudou o acesso de', senha_trocada: 'trocou a senha de',
   token_criado: 'criou o token', token_revogado: 'revogou o token',
+  backup_enviado: 'enviou um backup', backup_associado: 'escolheu o equipamento de um backup', backup_liberado: 'liberou um backup para o Claude', backup_bloqueado: 'teve um backup bloqueado por trecho suspeito',
+  marca_corrigida: 'corrigiu a marca de um backup', suspeita_descartada: 'descartou um trecho suspeito', regra_criada: 'mascarou um trecho', regra_excluida: 'apagou uma regra de máscara',
+  equipamento_criado: 'criou um equipamento', equipamento_atualizado: 'editou um equipamento', equipamento_removido: 'apagou um equipamento',
+  local_criado: 'criou um local', local_atualizado: 'editou um local', local_removido: 'apagou um local',
+  ligacao_criada: 'criou uma ligação', ligacao_atualizada: 'editou uma ligação', ligacao_completada: 'completou uma ligação', ligacao_confirmada: 'confirmou uma ligação', ligacao_rejeitada: 'rejeitou uma ligação', ligacao_removida: 'apagou uma ligação', sugestoes_geradas: 'procurou ligações',
+  caminho_criado: 'criou um caminho', caminho_atualizado: 'editou um caminho', caminho_removido: 'apagou um caminho', caminhos_reordenados: 'mudou a ordem dos caminhos',
+  achado_status_alterado: 'mudou a situação de um achado', achado_status_desfeito: 'desfez a mudança de um achado',
+  'mcp.listar_dispositivos': 'listou equipamentos', 'mcp.resumo_dispositivo': 'consultou um equipamento', 'mcp.situacao_da_fila': 'consultou a fila', 'mcp.proximo_da_fila': 'pegou o próximo da fila',
+  'mcp.ler_configuracao': 'leu uma configuração', 'mcp.buscar_configuracao': 'buscou nas configurações', 'mcp.comparar_backups': 'comparou versões', 'mcp.gravar_inventario': 'gravou inventário', 'mcp.concluir_leitura': 'concluiu uma leitura',
+  'mcp.consultar_inventario': 'consultou o inventário', 'mcp.listar_caminhos': 'consultou os caminhos', 'mcp.registrar_caminho': 'enviou um caminho', 'mcp.mapear_vizinhanca': 'consultou as ligações', 'mcp.registrar_ligacao': 'enviou uma ligação',
+  'mcp.listar_achados': 'consultou os achados', 'mcp.registrar_achado': 'enviou um achado', 'mcp.iniciar_analise': 'começou uma análise', 'mcp.finalizar_analise': 'terminou uma análise', 'mcp.initialize': 'conectou',
+  'mcp.ler_fila': 'abriu o roteiro de leitura', 'mcp.analisar_rede': 'abriu o roteiro de análise',
+}
+// Handshake calls say nothing to the team.
+const PROTOCOL = new Set(['mcp.protocolo', 'mcp.notifications/initialized', 'mcp.tools/list', 'mcp.prompts/list', 'mcp.ping'])
+
+/** Joins repeated consecutive actions of the same author. */
+function groupAudit(items) {
+  const out = []
+  for (const a of items) {
+    if (PROTOCOL.has(a.action)) continue
+    const who = a.user_name ?? a.token_name ?? 'App'
+    const target = /^\d*$/.test(a.target ?? '') ? '' : a.target
+    const last = out.at(-1)
+    if (last && last.who === who && last.action === a.action && last.target === target) last.count++
+    else out.push({ id: a.id, at: a.at, action: a.action, who, target, count: 1 })
+  }
+  return out
 }
 
 function Audit() {
@@ -156,9 +184,9 @@ function Audit() {
       <QueryState query={q} skeleton={<SkeletonRows rows={3} />}>
         {(d) => (
           <ul className="max-h-96 overflow-y-auto">
-            {d.items.map((a) => (
+            {groupAudit(d.items).map((a) => (
               <li key={a.id} className={row}>
-                <span className="min-w-0 flex-1 basis-48 wrap-anywhere"><span className="font-medium">{a.user_name ?? a.token_name ?? 'App'}</span> {actionText[a.action] ?? a.action.replaceAll('_', ' ')} {a.target}</span>
+                <span className="min-w-0 flex-1 basis-48 wrap-anywhere"><span className="font-medium">{a.who}</span> {actionText[a.action] ?? a.action.replace('mcp.', '').replaceAll('_', ' ')} {a.target}{a.count > 1 && <span className="text-ink-2"> ({a.count} vezes)</span>}</span>
                 <span className="text-xs text-ink-2">{fmtDate(a.at)}</span>
               </li>
             ))}

@@ -23,7 +23,7 @@ export const overviewQuery = { queryKey: ['overview'], queryFn: ({ signal }) => 
 
 function Nav({ onNavigate }) {
   const { data } = useQuery(overviewQuery)
-  const urgent = data ? data.counts.critica + data.counts.alta : 0
+  const open = data ? Object.values(data.counts).reduce((a, n) => a + n, 0) : 0
   return (
     <nav aria-label="Principal" className="flex-1 space-y-0.5 overflow-y-auto px-2.5 py-3">
       {NAV.map(({ to, label, icon: Icon, end }) => (
@@ -43,9 +43,9 @@ function Nav({ onNavigate }) {
             <>
               <Icon size={18} aria-hidden className={isActive ? 'text-action' : ''} />
               <span className="flex-1">{label}</span>
-              {to === '/achados' && urgent > 0 && (
-                <span className="tnum text-xs font-semibold text-ink-2" title="Achados críticos e altos em aberto">
-                  {urgent}
+              {to === '/achados' && open > 0 && (
+                <span className="tnum text-xs font-semibold text-ink-2" title="Achados em aberto">
+                  {open}
                 </span>
               )}
             </>
