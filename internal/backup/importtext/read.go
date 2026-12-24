@@ -3,6 +3,7 @@ package importtext
 
 import (
 	"bytes"
+	"encoding/binary"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -36,7 +37,22 @@ func (r Rejection) Error() string {
 	}
 }
 
-var terminal = regexp.MustCompile("\x1b" + `\[[0-?]*[ -/]*[@-~]|----[ \t]*More[ \t]*----`)
+var (
+	terminal = regexp.MustCompile("\x1b" + `\[[0-?]*[ -/]*[@-~]`)
+	// Huawei erases the pager prompt using backspaces, spaces and
+	// cursor-left sequences. Remove the overwrite only next to the prompt.
+	pager = regexp.MustCompile(`(?i)----[ \t]*More[ \t]*----(?:[ \t]*(?:\x08|\x1b\[42D)[ \t]*)*`)
+)
+
+func routerOS(data []byte) bool {
+	if len(data) >= 4 {
+		switch binary.LittleEndian.Uint32(data) {
+		case 0xb1a1ac88, 0x7291a8ef, 0x7391a8ef:
+			return true
+		}
+	}
+	return false
+}
 
 // Normalize preserves blank lines, indentation and the final newline.
 // The caller must also limit the HTTP request body before buffering it.
@@ -44,7 +60,7 @@ func Normalize(filename string, data []byte, maxBytes int64) (string, error) {
 	if int64(len(data)) > maxBytes {
 		return "", TooLarge
 	}
-	if strings.EqualFold(filepath.Ext(filename), ".backup") {
+	if strings.EqualFold(filepath.Ext(filename), ".backup") || routerOS(data) {
 		return "", MikroTik
 	}
 	data = bytes.TrimPrefix(data, []byte{0xef, 0xbb, 0xbf})
@@ -63,7 +79,8 @@ func Normalize(filename string, data []byte, maxBytes int64) (string, error) {
 		}
 		data = decoded
 	}
-	s := terminal.ReplaceAllString(string(data), "")
+	s := pager.ReplaceAllString(string(data), "")
+	s = terminal.ReplaceAllString(s, "")
 	s = strings.ReplaceAll(s, "\r\n", "\n")
 	s = strings.ReplaceAll(s, "\r", "\n")
 	for _, r := range s {
