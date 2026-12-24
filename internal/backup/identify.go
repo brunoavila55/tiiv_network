@@ -64,15 +64,14 @@ func digest(lines []string) []byte {
 	for i, line := range lines {
 		t := strings.TrimSpace(line)
 		if header && i < 20 {
-			if huaweiDate.MatchString(t) {
-				continue
-			}
 			if loc := routerDate.FindStringIndex(t); loc != nil {
 				// Preserve the RouterOS version on the same line as the time.
 				line = strings.TrimSpace(t[loc[1]:])
 				if line == "" {
 					continue
 				}
+			} else if huaweiDate.MatchString(t) {
+				continue
 			} else if t != "" && !strings.HasPrefix(t, "#") && !strings.HasPrefix(t, "!") && !strings.Contains(strings.ToLower(t), "display current-configuration") {
 				header = false
 			}
@@ -83,13 +82,14 @@ func digest(lines []string) []byte {
 	return h.Sum(nil)
 }
 
+var normalizeName = strings.NewReplacer("-", "", "_", "", ".", "", " ", "")
+
 func similar(a, b string) bool {
 	if a == "" || b == "" {
 		return false
 	}
 	a, b = strings.ToLower(a), strings.ToLower(b)
-	normalize := strings.NewReplacer("-", "", "_", "", ".", "", " ", "")
-	if normalize.Replace(a) == normalize.Replace(b) {
+	if normalizeName.Replace(a) == normalizeName.Replace(b) {
 		return true
 	}
 	for _, sep := range []string{"-", "_", ".", " "} {

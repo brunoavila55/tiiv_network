@@ -330,3 +330,38 @@ func TestParallelBackups(t *testing.T) {
 		t.Fatal("bad concurrent versions", len(items.Items), len(versions))
 	}
 }
+
+func TestBackupCiphertextBinding(t *testing.T) {
+	s := newTestServer(t)
+	c := newClient(t, s)
+	ctx := t.Context()
+	a := c.sendBackup("a.txt", "sysname alpha\r\n# "+syntheticRule+"\r\n")
+	b := c.sendBackup("b.txt", "sysname beta\r\n# "+syntheticRule+"\r\n")
+	left, err := s.Q.LoadBackupForReview(ctx, a.Backup.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := s.Q.LoadBackupForReview(ctx, b.Backup.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Equal(left.OriginalEncrypted[:12], right.OriginalEncrypted[:12]) {
+		t.Fatal("reused nonce")
+	}
+	if err := s.Q.SealBackup(ctx, store.SealBackupParams{ID: right.ID, OriginalEncrypted: left.OriginalEncrypted}); err != nil {
+		t.Fatal(err)
+	}
+	res := c.do("POST", resource(left.ID, "/mask"), `{"line":2,"start":2,"end":15}`)
+	noSecrets(t, res.Body.Bytes())
+	if res.Code != 500 {
+		t.Fatal("ciphertext swap accepted")
+	}
+	rules, err := s.Q.BackupRules(ctx)
+	if err != nil || len(rules) != 0 {
+		t.Fatal("failed rebuild committed a rule")
+	}
+	unchanged, err := s.Q.BackupReviewText(ctx, left.ID)
+	if err != nil || unchanged.MaskedText != left.MaskedText {
+		t.Fatal("partial rebuild committed")
+	}
+}
