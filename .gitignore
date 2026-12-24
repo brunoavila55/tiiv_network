@@ -1,0 +1,31 @@
+# Segredos
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Backups e logs reais nunca entram no repositório
+*.backup
+*.rsc
+*.cfg
+*.log
+vrpcfg*.zip
+/backups/
+!testdata/**/*.rsc
+!testdata/**/*.cfg
+!testdata/**/*.log
+
+# Build
+/bin/
+/dist/
+/web/dist/
+/web/public/brand/
+node_modules/
+coverage.out
+
+# Sistema e editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
