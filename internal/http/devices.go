@@ -252,6 +252,7 @@ func toDeviceJSONFromGet(r store.GetDeviceEnrichedRow) deviceJSON {
 func (s *Server) deviceRoutes(r chi.Router) {
 	r.Get("/devices", s.listDevices)
 	r.Post("/devices", s.createDevice)
+	r.Post("/devices/site", s.setDevicesSite)
 	r.Get("/devices/{id}", s.getDevice)
 	r.Patch("/devices/{id}", s.updateDevice)
 	r.Delete("/devices/{id}", s.deleteDevice)
@@ -547,6 +548,56 @@ func (s *Server) updateDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, toDeviceJSONFromGet(enriched))
+}
+
+// setDevicesSite moves several devices to one site, or out of any site with null.
+func (s *Server) setDevicesSite(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		DeviceIDs []int64       `json:"device_ids"`
+		SiteID    nullableInt64 `json:"site_id"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if len(in.DeviceIDs) == 0 {
+		writeError(w, http.StatusUnprocessableEntity, "campo_obrigatorio", "Escolha pelo menos um equipamento.")
+		return
+	}
+	if !in.SiteID.Set {
+		writeError(w, http.StatusUnprocessableEntity, "campo_obrigatorio", "Escolha o local dos equipamentos.")
+		return
+	}
+	errSiteNotFound := errors.New("site not found")
+	var updated int64
+	err := pgx.BeginFunc(r.Context(), s.DB, func(tx pgx.Tx) error {
+		q := s.Q.WithTx(tx)
+		name := ""
+		if in.SiteID.Value != nil {
+			site, err := q.GetSite(r.Context(), *in.SiteID.Value)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return errSiteNotFound
+			}
+			if err != nil {
+				return err
+			}
+			name = site.Name
+		}
+		var err error
+		updated, err = q.SetDevicesSite(r.Context(), store.SetDevicesSiteParams{SiteID: in.SiteID.Value, DeviceIds: in.DeviceIDs})
+		if err != nil {
+			return err
+		}
+		return audit.Log(r.Context(), q, actor(r), "local_definido", name, map[string]any{"device_ids": in.DeviceIDs})
+	})
+	if errors.Is(err, errSiteNotFound) {
+		writeError(w, http.StatusUnprocessableEntity, "local_invalido", "O local escolhido não existe mais. Escolha outro.")
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int64{"updated": updated})
 }
 
 func (s *Server) deleteDevice(w http.ResponseWriter, r *http.Request) {

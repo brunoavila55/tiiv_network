@@ -9,7 +9,9 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
+	"github.com/brunoavila55/tiiv_network/internal/audit"
 	"github.com/brunoavila55/tiiv_network/internal/store"
 	"github.com/brunoavila55/tiiv_network/internal/topology"
 )
@@ -51,11 +53,21 @@ type siteBriefJSON struct {
 	Name string `json:"name"`
 }
 
+// Limit of the map in each direction, the same as in the device_positions table.
+const mapLimit = 20000
+
+type positionJSON struct {
+	DeviceID int64 `json:"device_id"`
+	X        int32 `json:"x"`
+	Y        int32 `json:"y"`
+}
+
 type mapJSON struct {
 	Devices     []deviceJSON    `json:"devices"`
 	Links       []linkJSON      `json:"links"`
 	Paths       []pathJSON      `json:"paths"`
 	Sites       []siteBriefJSON `json:"sites"`
+	Positions   []positionJSON  `json:"positions"`
 	UnlinkedIDs []int64         `json:"unlinked_ids"`
 }
 
@@ -80,6 +92,9 @@ func (s *Server) topologyRoutes(r chi.Router) {
 	r.Delete("/paths/{id}", s.deletePath)
 
 	r.Get("/map", s.getMap)
+	r.Put("/map/positions/{id}", s.setMapPosition)
+	r.Delete("/map/positions/{id}", s.clearMapPosition)
+	r.Delete("/map/positions", s.clearMapPositions)
 }
 
 func toLinkJSON(r store.ListLinksDetailedRow) linkJSON {
@@ -518,6 +533,16 @@ func (s *Server) getMap(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	posRows, err := s.Q.ListDevicePositions(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+
+	positions := make([]positionJSON, 0, len(posRows))
+	for _, row := range posRows {
+		positions = append(positions, positionJSON{DeviceID: row.DeviceID, X: row.X, Y: row.Y})
+	}
 	devices := make([]deviceJSON, 0, len(devRows))
 	unlinked := make([]int64, 0)
 	for _, row := range devRows {
@@ -541,6 +566,81 @@ func (s *Server) getMap(w http.ResponseWriter, r *http.Request) {
 		Links:       links,
 		Paths:       paths,
 		Sites:       sites,
+		Positions:   positions,
 		UnlinkedIDs: unlinked,
 	})
+}
+
+func (s *Server) setMapPosition(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	var in struct {
+		X *int32 `json:"x"`
+		Y *int32 `json:"y"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.X == nil || in.Y == nil || max(*in.X, *in.Y) > mapLimit || min(*in.X, *in.Y) < -mapLimit {
+		writeError(w, http.StatusUnprocessableEntity, "posicao_invalida", "Esta posição fica fora do mapa. Solte o equipamento mais perto dos outros.")
+		return
+	}
+	err := pgx.BeginFunc(r.Context(), s.DB, func(tx pgx.Tx) error {
+		q := s.Q.WithTx(tx)
+		dev, err := q.GetDevice(r.Context(), id)
+		if err != nil {
+			return err
+		}
+		if err := q.SetDevicePosition(r.Context(), store.SetDevicePositionParams{DeviceID: id, X: *in.X, Y: *in.Y}); err != nil {
+			return err
+		}
+		return audit.Log(r.Context(), q, actor(r), "posicao_definida", dev.Name, map[string]any{"id": id})
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) clearMapPosition(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	err := pgx.BeginFunc(r.Context(), s.DB, func(tx pgx.Tx) error {
+		q := s.Q.WithTx(tx)
+		dev, err := q.GetDevice(r.Context(), id)
+		if err != nil {
+			return err
+		}
+		n, err := q.DeleteDevicePosition(r.Context(), id)
+		if err != nil || n == 0 {
+			return err
+		}
+		return audit.Log(r.Context(), q, actor(r), "posicao_removida", dev.Name, map[string]any{"id": id})
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) clearMapPositions(w http.ResponseWriter, r *http.Request) {
+	err := pgx.BeginFunc(r.Context(), s.DB, func(tx pgx.Tx) error {
+		q := s.Q.WithTx(tx)
+		n, err := q.DeleteAllDevicePositions(r.Context())
+		if err != nil || n == 0 {
+			return err
+		}
+		return audit.Log(r.Context(), q, actor(r), "mapa_reorganizado", "", map[string]any{"count": n})
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

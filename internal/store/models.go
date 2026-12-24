@@ -75,6 +75,13 @@ type DeviceAddress struct {
 	CreatedAt time.Time  `json:"created_at"`
 }
 
+type DevicePosition struct {
+	DeviceID  int64     `json:"device_id"`
+	X         int32     `json:"x"`
+	Y         int32     `json:"y"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
 type Finding struct {
 	ID             int64      `json:"id"`
 	Fingerprint    string     `json:"fingerprint"`

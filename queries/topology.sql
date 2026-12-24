@@ -221,3 +221,16 @@ ORDER BY cb.device_id, ii.id;
 
 -- name: ListSitesBrief :many
 SELECT id, name FROM sites ORDER BY lower(name), id;
+
+-- name: ListDevicePositions :many
+SELECT device_id, x, y FROM device_positions ORDER BY device_id;
+
+-- name: SetDevicePosition :exec
+INSERT INTO device_positions (device_id, x, y) VALUES ($1, $2, $3)
+ON CONFLICT (device_id) DO UPDATE SET x = EXCLUDED.x, y = EXCLUDED.y, updated_at = now();
+
+-- name: DeleteDevicePosition :execrows
+DELETE FROM device_positions WHERE device_id = $1;
+
+-- name: DeleteAllDevicePositions :execrows
+DELETE FROM device_positions;

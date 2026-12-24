@@ -748,6 +748,24 @@ func (q *Queries) ListSites(ctx context.Context) ([]ListSitesRow, error) {
 	return items, nil
 }
 
+const setDevicesSite = `-- name: SetDevicesSite :execrows
+UPDATE devices SET site_id = $1, updated_at = now()
+WHERE id = ANY($2::bigint[])
+`
+
+type SetDevicesSiteParams struct {
+	SiteID    *int64  `json:"site_id"`
+	DeviceIds []int64 `json:"device_ids"`
+}
+
+func (q *Queries) SetDevicesSite(ctx context.Context, arg SetDevicesSiteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setDevicesSite, arg.SiteID, arg.DeviceIds)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const siteExists = `-- name: SiteExists :one
 SELECT EXISTS(SELECT 1 FROM sites WHERE id = $1)
 `

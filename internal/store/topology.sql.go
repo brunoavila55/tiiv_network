@@ -22,6 +22,30 @@ func (q *Queries) CountDevicesByIDs(ctx context.Context, dollar_1 []int64) (int3
 	return column_1, err
 }
 
+const deleteAllDevicePositions = `-- name: DeleteAllDevicePositions :execrows
+DELETE FROM device_positions
+`
+
+func (q *Queries) DeleteAllDevicePositions(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAllDevicePositions)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteDevicePosition = `-- name: DeleteDevicePosition :execrows
+DELETE FROM device_positions WHERE device_id = $1
+`
+
+func (q *Queries) DeleteDevicePosition(ctx context.Context, deviceID int64) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteDevicePosition, deviceID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteLink = `-- name: DeleteLink :execrows
 DELETE FROM links WHERE id = $1
 `
@@ -522,6 +546,36 @@ func (q *Queries) ListCurrentReleasedInventoryForSuggest(ctx context.Context) ([
 	return items, nil
 }
 
+const listDevicePositions = `-- name: ListDevicePositions :many
+SELECT device_id, x, y FROM device_positions ORDER BY device_id
+`
+
+type ListDevicePositionsRow struct {
+	DeviceID int64 `json:"device_id"`
+	X        int32 `json:"x"`
+	Y        int32 `json:"y"`
+}
+
+func (q *Queries) ListDevicePositions(ctx context.Context) ([]ListDevicePositionsRow, error) {
+	rows, err := q.db.Query(ctx, listDevicePositions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDevicePositionsRow{}
+	for rows.Next() {
+		var i ListDevicePositionsRow
+		if err := rows.Scan(&i.DeviceID, &i.X, &i.Y); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDevicesForSuggest = `-- name: ListDevicesForSuggest :many
 SELECT id, name, hostname FROM devices ORDER BY id
 `
@@ -781,6 +835,22 @@ func (q *Queries) NextPathPosition(ctx context.Context, kind string) (int32, err
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const setDevicePosition = `-- name: SetDevicePosition :exec
+INSERT INTO device_positions (device_id, x, y) VALUES ($1, $2, $3)
+ON CONFLICT (device_id) DO UPDATE SET x = EXCLUDED.x, y = EXCLUDED.y, updated_at = now()
+`
+
+type SetDevicePositionParams struct {
+	DeviceID int64 `json:"device_id"`
+	X        int32 `json:"x"`
+	Y        int32 `json:"y"`
+}
+
+func (q *Queries) SetDevicePosition(ctx context.Context, arg SetDevicePositionParams) error {
+	_, err := q.db.Exec(ctx, setDevicePosition, arg.DeviceID, arg.X, arg.Y)
+	return err
 }
 
 const setLinkStatus = `-- name: SetLinkStatus :one

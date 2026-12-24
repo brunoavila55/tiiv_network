@@ -313,3 +313,7 @@ DELETE FROM sites WHERE id = $1;
 
 -- name: SiteExists :one
 SELECT EXISTS(SELECT 1 FROM sites WHERE id = $1);
+
+-- name: SetDevicesSite :execrows
+UPDATE devices SET site_id = sqlc.narg(site_id), updated_at = now()
+WHERE id = ANY(sqlc.arg(device_ids)::bigint[]);

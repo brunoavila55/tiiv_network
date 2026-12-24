@@ -83,6 +83,7 @@ Erros próprios do upload (422): `arquivo_binario`, `backup_mikrotik` (ensina `/
 |---|---|
 | `GET /devices?q=&site_id=&role=&vendor=&reading=` | `{items:[Device]}` sem paginação (até alguns milhares) |
 | `POST /devices` | `{name, role?, vendor?, model?, site_id?}` (sem backup) → `Device` |
+| `POST /devices/site` | `{device_ids:[int], site_id:int\|null}` → `{updated:int}`. Define o local de vários de uma vez |
 | `GET /devices/{id}` | `Device` + `{addresses:[string], paths:[{id,name,kind}]}` |
 | `PATCH /devices/{id}` | `{name?,role?,vendor?,model?,os_version?,serial?,site_id?\|null}` → `Device` |
 | `DELETE /devices/{id}` | Apaga com backups. Só pela interface |
@@ -102,7 +103,9 @@ Erros próprios do upload (422): `arquivo_binario`, `backup_mikrotik` (ensina `/
 | `POST /links/suggest` | Procura sugestões no inventário → `{created: int}` |
 | `GET /paths` · `POST /paths` · `PATCH /paths/{id}` · `DELETE /paths/{id}` | Corpo: `{name, kind, note?, device_ids:[int], create_missing_links?: bool}`. A ligação de cada passo é achada pelo par |
 | `POST /paths/order` | `{ids:[int]}` ordem de importância |
-| `GET /map` | `{devices:[Device], links:[Link] (confirmadas e sugeridas), paths:[Path], sites:[{id,name}], unlinked_ids:[int]}`. Com 300 equipamentos responde em < 300 ms |
+| `GET /map` | `{devices:[Device], links:[Link] (confirmadas e sugeridas), paths:[Path], sites:[{id,name}], positions:[{device_id,x,y}], unlinked_ids:[int]}`. Com 300 equipamentos responde em < 300 ms |
+| `PUT /map/positions/{id}` · `DELETE /map/positions/{id}` | `{x:int, y:int}`, de -20000 a 20000: onde o usuário pôs o equipamento, igual para toda a equipe. Apagar volta à posição automática |
+| `DELETE /map/positions` | Volta todos à posição automática |
 
 O servidor guarda `device_a_id < device_b_id`; ao trocar a ordem, troca também as interfaces.
 Criar, mudar ou apagar caminho ou função recalcula a prioridade da fila.
