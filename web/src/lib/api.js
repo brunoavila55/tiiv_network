@@ -21,6 +21,7 @@ export const setTransport = (fn) => {
 }
 
 export async function api(path, { method = 'GET', body, signal } = {}) {
+  const requestToken = csrf
   const headers = {}
   if (method !== 'GET') headers['X-CSRF-Token'] = csrf
   const isForm = body instanceof FormData
@@ -42,7 +43,7 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
   const data = await res.json().catch(() => null)
   if (!res.ok) {
     const err = data?.error
-    if (res.status === 401 && err?.code === 'sem_sessao') window.dispatchEvent(new Event('session-ended'))
+    if (requestToken === csrf && res.status === 401 && err?.code === 'sem_sessao') window.dispatchEvent(new Event('session-ended'))
     throw new ApiError(res.status, err?.code ?? 'erro', err?.message ?? 'O servidor não conseguiu responder. Tente de novo.')
   }
   return data
