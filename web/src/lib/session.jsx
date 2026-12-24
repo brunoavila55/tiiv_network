@@ -32,10 +32,14 @@ export function SessionProvider({ children }) {
   const reload = () => currentState().then(setState)
   useEffect(() => {
     currentState().then(setState)
-    const ended = () => setState((s) => (s.status === 'ready' ? { status: 'login', user: null, expired: true } : s))
+    const ended = () => {
+      setCsrf('')
+      client.clear()
+      setState((s) => (s.status === 'ready' ? { status: 'login', user: null, expired: true } : s))
+    }
     window.addEventListener('session-ended', ended)
     return () => window.removeEventListener('session-ended', ended)
-  }, [])
+  }, [client])
 
   const logout = async () => {
     await api('/logout', { method: 'POST' }).catch(() => {})
