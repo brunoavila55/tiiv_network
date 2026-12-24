@@ -27,6 +27,8 @@ type Evidence struct {
 }
 
 // Input deliberately has no status, fingerprint or device fields.
+//
+//nolint:misspell // Portuguese tool fields.
 type Input struct {
 	Analysis    *int64     `json:"analise_id,omitempty"`
 	Key         string     `json:"chave" jsonschema:"Identificador estável do problema no equipamento, sem data ou número de linha"`

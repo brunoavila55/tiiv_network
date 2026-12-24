@@ -23,7 +23,7 @@ type Item struct {
 	Name       string         `json:"nome" jsonschema:"Nome ou valor literal encontrado nas linhas citadas"`
 	Start      int32          `json:"linha_inicio"`
 	End        int32          `json:"linha_fim,omitempty" jsonschema:"Última linha inclusive. Omita para uma só linha"`
-	Attributes map[string]any `json:"atributos,omitempty" jsonschema:"Valores presentes no texto"`
+	Attributes map[string]any `json:"atributos,omitempty" jsonschema:"Valores observados no texto"`
 	Presumed   map[string]any `json:"padrao_presumido,omitempty" jsonschema:"Valores padrão ausentes no texto"`
 }
 

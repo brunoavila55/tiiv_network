@@ -16,6 +16,7 @@ import (
 	"github.com/brunoavila55/tiiv_network/internal/backup"
 	"github.com/brunoavila55/tiiv_network/internal/config"
 	httpapi "github.com/brunoavila55/tiiv_network/internal/http"
+	"github.com/brunoavila55/tiiv_network/internal/mcpserver"
 	"github.com/brunoavila55/tiiv_network/internal/queue"
 	"github.com/brunoavila55/tiiv_network/internal/store"
 	"github.com/brunoavila55/tiiv_network/web"
@@ -70,6 +71,7 @@ func run() error {
 		Auth: auth.NewService(db, cfg.SessionSecret),
 		Web:  web.App(),
 	}
+	srv.MCP = mcpserver.New(db, srv.Auth, cfg.AppBaseURL)
 
 	go func() {
 		t := time.NewTicker(time.Hour)

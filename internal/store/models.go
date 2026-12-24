@@ -147,6 +147,20 @@ type Link struct {
 	UpdatedAt    time.Time `json:"updated_at"`
 }
 
+type McpDevice struct {
+	ID        int64   `json:"id"`
+	Role      string  `json:"role"`
+	Site      *string `json:"site"`
+	Name      any     `json:"name"`
+	Vendor    any     `json:"vendor"`
+	Model     any     `json:"model"`
+	OsVersion any     `json:"os_version"`
+	BackupID  any     `json:"backup_id"`
+	Version   any     `json:"version"`
+	Reading   any     `json:"reading"`
+	Coverage  int32   `json:"coverage"`
+}
+
 type McpToken struct {
 	ID         int64      `json:"id"`
 	Name       string     `json:"name"`
