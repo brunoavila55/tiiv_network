@@ -51,10 +51,10 @@ type ValidationError string
 
 func (e ValidationError) Error() string { return string(e) }
 
+// fingerprint expects sorted, unique devices.
 func fingerprint(category, key string, devices []int64) string {
-	slices.Sort(devices)
 	category = strings.ToLower(strings.Join(strings.Fields(category), " "))
-	return fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s\x00%v\x00%s", category, slices.Compact(devices), strings.TrimSpace(key)))))
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s\x00%v\x00%s", category, devices, strings.TrimSpace(key)))))
 }
 
 // Register serializes updates on the unique fingerprint, including evidence deduplication.
@@ -106,6 +106,9 @@ func Register(ctx context.Context, db *pgxpool.Pool, token int64, in Input) (sto
 			devices = append(devices, b.DeviceID)
 			sources = append(sources, store.FindingAddEvidenceParams{BackupID: &e.Backup, DeviceID: &b.DeviceID, LineStart: &e.Start, LineEnd: &e.End, Note: e.Note})
 		}
+		// Several ranges of one device are still one device.
+		slices.Sort(devices)
+		devices = slices.Compact(devices)
 		var err error
 		result, err = q.FindingUpsert(ctx, store.FindingUpsertParams{
 			Fingerprint: fingerprint(in.Category, in.Key, devices), AnalysisID: in.Analysis,
@@ -124,7 +127,7 @@ func Register(ctx context.Context, db *pgxpool.Pool, token int64, in Input) (sto
 				result.Status = "aberto"
 			}
 		}
-		for _, id := range slices.Compact(devices) {
+		for _, id := range devices {
 			if err := q.FindingAddDevice(ctx, store.FindingAddDeviceParams{FindingID: result.ID, DeviceID: id}); err != nil {
 				return err
 			}

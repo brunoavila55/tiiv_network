@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -181,7 +183,20 @@ func safeError(err error) string {
 			return known.Error() + ". Confira os dados no mapa."
 		}
 	}
-	return "Não foi possível concluir. Confira os campos e tente novamente."
+	return internalFailure
+}
+
+const internalFailure = "Não foi possível concluir. Confira os campos e tente novamente."
+
+// logFailure records an unexpected error without its text, which could quote
+// configuration or arguments.
+func logFailure(ctx context.Context, tool string, err error) {
+	attrs := []any{"tool", tool, "type", fmt.Sprintf("%T", err)}
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) {
+		attrs = append(attrs, "sqlstate", pg.Code, "constraint", pg.ConstraintName)
+	}
+	slog.ErrorContext(ctx, "mcp tool failed", attrs...)
 }
 
 type call struct {
@@ -199,7 +214,11 @@ func add[T any](s *server, name, description string, write bool, fn func(context
 		c := call{t, s.cursorKey(t.ID, name, req.Params.Arguments)}
 		out, err := fn(ctx, c, in)
 		if err != nil {
-			return failure(safeError(err)), nil, nil
+			msg := safeError(err)
+			if msg == internalFailure {
+				logFailure(ctx, name, err)
+			}
+			return failure(msg), nil, nil
 		}
 		raw, err := json.Marshal(out)
 		if err != nil || len(raw) > maxReply {

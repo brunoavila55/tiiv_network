@@ -239,3 +239,29 @@ func TestTopologyFlow(t *testing.T) {
 		t.Fatal("missing path")
 	}
 }
+
+func TestFindingWithSeveralRanges(t *testing.T) {
+	f := setup(t)
+	a := f.backup(1, 1, "interface ether1\nmtu 1500\ndescription a", true)
+	b := f.backup(2, 1, "interface ether1\nmtu 1400", true)
+	c := f.connect("read_write")
+	in := finding(a)
+	in["evidencias"] = []object{
+		{"backup_id": b, "linha_inicio": 2},
+		{"backup_id": a, "linha_inicio": 1},
+		{"backup_id": a, "linha_inicio": 2, "linha_fim": 3},
+	}
+	first := c.call("registrar_achado", in)
+	// The order of the evidence does not make it another finding.
+	in["evidencias"] = []object{{"backup_id": a, "linha_inicio": 1}, {"backup_id": b, "linha_inicio": 2}}
+	if again := c.call("registrar_achado", in); again["achado_id"] != first["achado_id"] {
+		t.Fatal("duplicate finding", first, again)
+	}
+	var devices, evidences int
+	if err := f.db.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM finding_devices), (SELECT count(*) FROM finding_evidences)`).Scan(&devices, &evidences); err != nil {
+		t.Fatal(err)
+	}
+	if devices != 2 || evidences != 3 {
+		t.Fatalf("devices=%d evidences=%d", devices, evidences)
+	}
+}
