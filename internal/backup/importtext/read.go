@@ -39,9 +39,10 @@ func (r Rejection) Error() string {
 
 var (
 	terminal = regexp.MustCompile("\x1b" + `\[[0-?]*[ -/]*[@-~]`)
-	// Huawei erases the pager prompt using backspaces, spaces and
-	// cursor-left sequences. Remove the overwrite only next to the prompt.
-	pager = regexp.MustCompile(`(?i)----[ \t]*More[ \t]*----(?:[ \t]*(?:\x08|\x1b\[42D)[ \t]*)*`)
+	// Inline prompts require evidence of a terminal overwrite. The same
+	// words in a comment or quoted value are configuration content.
+	pagerOverwrite = regexp.MustCompile(`(?i)----[ \t]*More[ \t]*----(?:[ \t]*(?:\x08|\x1b\[42D)[ \t]*)+`)
+	pagerLine      = regexp.MustCompile(`(?im)^[ \t]*----[ \t]*More[ \t]*----[ \t]*$`)
 )
 
 func routerOS(data []byte) bool {
@@ -79,10 +80,13 @@ func Normalize(filename string, data []byte, maxBytes int64) (string, error) {
 		}
 		data = decoded
 	}
-	s := pager.ReplaceAllString(string(data), "")
+	// Match cursor-left before stripping ANSI, then check whole lines
+	// after removing any surrounding color codes and normalizing newlines.
+	s := pagerOverwrite.ReplaceAllString(string(data), "")
 	s = terminal.ReplaceAllString(s, "")
 	s = strings.ReplaceAll(s, "\r\n", "\n")
 	s = strings.ReplaceAll(s, "\r", "\n")
+	s = pagerLine.ReplaceAllString(s, "")
 	for _, r := range s {
 		if unicode.IsControl(r) && r != '\n' && r != '\t' {
 			return "", Binary
