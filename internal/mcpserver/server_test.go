@@ -209,9 +209,6 @@ func TestFlow(t *testing.T) {
 func TestTopologyFlow(t *testing.T) {
 	f := setup(t)
 	if _, err := topology.New(f.db).CreatePath(t.Context(), audit.Actor{UserID: 1}, topology.PathInput{Name: "test", Kind: "reserva", DeviceIDs: []int64{1, 2}}); err != nil {
-		if err.Error() == "not implemented" {
-			t.Skip("topology service still stubbed")
-		}
 		t.Fatal(err)
 	}
 	c := f.connect("read_write")

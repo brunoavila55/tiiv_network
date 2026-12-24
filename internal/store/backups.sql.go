@@ -442,6 +442,18 @@ func (q *Queries) InsertBackup(ctx context.Context, arg InsertBackupParams) (int
 	return id, err
 }
 
+const jSONText = `-- name: JSONText :one
+SELECT ($1::jsonb)::text AS value
+`
+
+// PostgreSQL's own escaping, to search inside jsonb rendered as text.
+func (q *Queries) JSONText(ctx context.Context, value json.RawMessage) (string, error) {
+	row := q.db.QueryRow(ctx, jSONText, value)
+	var value_2 string
+	err := row.Scan(&value_2)
+	return value_2, err
+}
+
 const latestBackupVersion = `-- name: LatestBackupVersion :one
 SELECT id,version,sha256 FROM backups WHERE device_id=$1 ORDER BY version DESC LIMIT 1
 `
@@ -563,6 +575,102 @@ func (q *Queries) RetireBackupRule(ctx context.Context, id int64) (int64, error)
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const scrubAnalyses = `-- name: ScrubAnalyses :exec
+UPDATE analyses SET scope=replace(scope,$1::text,$2::text),
+  summary=replace(summary,$1,$2),
+  not_verified=replace(not_verified,$1,$2)
+WHERE strpos(concat_ws(E'\n',scope,summary,not_verified),$1)>0
+`
+
+type ScrubAnalysesParams struct {
+	Literal string `json:"literal"`
+	Mask    string `json:"mask"`
+}
+
+func (q *Queries) ScrubAnalyses(ctx context.Context, arg ScrubAnalysesParams) error {
+	_, err := q.db.Exec(ctx, scrubAnalyses, arg.Literal, arg.Mask)
+	return err
+}
+
+const scrubEvidenceNotes = `-- name: ScrubEvidenceNotes :exec
+UPDATE finding_evidences SET note=replace(note,$1::text,$2::text)
+WHERE strpos(note,$1)>0
+`
+
+type ScrubEvidenceNotesParams struct {
+	Literal string `json:"literal"`
+	Mask    string `json:"mask"`
+}
+
+func (q *Queries) ScrubEvidenceNotes(ctx context.Context, arg ScrubEvidenceNotesParams) error {
+	_, err := q.db.Exec(ctx, scrubEvidenceNotes, arg.Literal, arg.Mask)
+	return err
+}
+
+const scrubFindings = `-- name: ScrubFindings :exec
+UPDATE findings SET
+  title=replace(title,$1::text,$2::text),
+  category=replace(category,$1,$2),
+  description=replace(description,$1,$2),
+  impact=replace(impact,$1,$2),
+  fix_commands=replace(fix_commands,$1,$2),
+  undo_commands=replace(undo_commands,$1,$2),
+  fix_notes=replace(fix_notes,$1,$2),
+  access_risk_note=replace(access_risk_note,$1,$2)
+WHERE strpos(concat_ws(E'\n',title,category,description,impact,fix_commands,undo_commands,fix_notes,access_risk_note),$1)>0
+`
+
+type ScrubFindingsParams struct {
+	Literal string `json:"literal"`
+	Mask    string `json:"mask"`
+}
+
+func (q *Queries) ScrubFindings(ctx context.Context, arg ScrubFindingsParams) error {
+	_, err := q.db.Exec(ctx, scrubFindings, arg.Literal, arg.Mask)
+	return err
+}
+
+const scrubInventory = `-- name: ScrubInventory :exec
+UPDATE inventory_items SET
+  name=replace(name,$1::text,$2::text),
+  attributes=replace(attributes::text,$3::text,$2)::jsonb,
+  presumed=replace(presumed::text,$3,$2)::jsonb
+WHERE strpos(name,$1)>0 OR strpos(attributes::text,$3)>0
+   OR strpos(presumed::text,$3)>0
+`
+
+type ScrubInventoryParams struct {
+	Literal     string `json:"literal"`
+	Mask        string `json:"mask"`
+	JsonLiteral string `json:"json_literal"`
+}
+
+// A value masked after Claude Code already read the file may have been copied
+// into what it recorded. Remove it there too, or it would still leave by MCP.
+func (q *Queries) ScrubInventory(ctx context.Context, arg ScrubInventoryParams) error {
+	_, err := q.db.Exec(ctx, scrubInventory, arg.Literal, arg.Mask, arg.JsonLiteral)
+	return err
+}
+
+const scrubTopologyNotes = `-- name: ScrubTopologyNotes :exec
+WITH l AS (
+  UPDATE links SET note=replace(note,$1::text,$2::text),
+    reason=replace(reason,$1,$2)
+  WHERE strpos(note,$1)>0 OR strpos(reason,$1)>0
+)
+UPDATE paths SET note=replace(note,$1,$2) WHERE strpos(note,$1)>0
+`
+
+type ScrubTopologyNotesParams struct {
+	Literal string `json:"literal"`
+	Mask    string `json:"mask"`
+}
+
+func (q *Queries) ScrubTopologyNotes(ctx context.Context, arg ScrubTopologyNotesParams) error {
+	_, err := q.db.Exec(ctx, scrubTopologyNotes, arg.Literal, arg.Mask)
+	return err
 }
 
 const sealBackup = `-- name: SealBackup :exec

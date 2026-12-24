@@ -143,6 +143,9 @@ func (s *Service) Mask(ctx context.Context, user, id int64, sel Selection) (Mask
 			}
 			out.Reprocessed++
 		}
+		if err := c.scrub(ctx, literal, s.engine.Placeholder(literal)); err != nil {
+			return fmt.Errorf("scrub recorded text: %w", err)
+		}
 		if err := c.log(ctx, "regra_criada", out.RuleID); err != nil {
 			return err
 		}
@@ -150,6 +153,32 @@ func (s *Service) Mask(ctx context.Context, user, id int64, sel Selection) (Mask
 		return err
 	})
 	return out, err
+}
+
+// scrub removes a newly masked value from everything Claude Code recorded
+// while the value was still visible.
+func (c change) scrub(ctx context.Context, literal, mask string) error {
+	quoted, err := json.Marshal(literal)
+	if err != nil {
+		return err
+	}
+	inJSON, err := c.JSONText(ctx, quoted)
+	if err != nil {
+		return err
+	}
+	if err := c.ScrubInventory(ctx, store.ScrubInventoryParams{Literal: literal, Mask: mask, JsonLiteral: inJSON[1 : len(inJSON)-1]}); err != nil {
+		return err
+	}
+	if err := c.ScrubFindings(ctx, store.ScrubFindingsParams{Literal: literal, Mask: mask}); err != nil {
+		return err
+	}
+	if err := c.ScrubEvidenceNotes(ctx, store.ScrubEvidenceNotesParams{Literal: literal, Mask: mask}); err != nil {
+		return err
+	}
+	if err := c.ScrubAnalyses(ctx, store.ScrubAnalysesParams{Literal: literal, Mask: mask}); err != nil {
+		return err
+	}
+	return c.ScrubTopologyNotes(ctx, store.ScrubTopologyNotesParams{Literal: literal, Mask: mask})
 }
 
 // Position-independent fingerprints keep dismissals valid when a mask

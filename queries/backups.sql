@@ -97,3 +97,47 @@ UPDATE redaction_rules SET literal_encrypted=$2 WHERE id=$1;
 -- name: RetireBackupRule :execrows
 UPDATE redaction_rules SET applies_through=(SELECT coalesce(max(backups.id),0) FROM backups)
 WHERE redaction_rules.id=$1 AND applies_through IS NULL;
+
+-- A value masked after Claude Code already read the file may have been copied
+-- into what it recorded. Remove it there too, or it would still leave by MCP.
+-- name: ScrubInventory :exec
+UPDATE inventory_items SET
+  name=replace(name,sqlc.arg(literal)::text,sqlc.arg(mask)::text),
+  attributes=replace(attributes::text,sqlc.arg(json_literal)::text,sqlc.arg(mask))::jsonb,
+  presumed=replace(presumed::text,sqlc.arg(json_literal),sqlc.arg(mask))::jsonb
+WHERE strpos(name,sqlc.arg(literal))>0 OR strpos(attributes::text,sqlc.arg(json_literal))>0
+   OR strpos(presumed::text,sqlc.arg(json_literal))>0;
+
+-- name: ScrubFindings :exec
+UPDATE findings SET
+  title=replace(title,sqlc.arg(literal)::text,sqlc.arg(mask)::text),
+  category=replace(category,sqlc.arg(literal),sqlc.arg(mask)),
+  description=replace(description,sqlc.arg(literal),sqlc.arg(mask)),
+  impact=replace(impact,sqlc.arg(literal),sqlc.arg(mask)),
+  fix_commands=replace(fix_commands,sqlc.arg(literal),sqlc.arg(mask)),
+  undo_commands=replace(undo_commands,sqlc.arg(literal),sqlc.arg(mask)),
+  fix_notes=replace(fix_notes,sqlc.arg(literal),sqlc.arg(mask)),
+  access_risk_note=replace(access_risk_note,sqlc.arg(literal),sqlc.arg(mask))
+WHERE strpos(concat_ws(E'\n',title,category,description,impact,fix_commands,undo_commands,fix_notes,access_risk_note),sqlc.arg(literal))>0;
+
+-- name: ScrubEvidenceNotes :exec
+UPDATE finding_evidences SET note=replace(note,sqlc.arg(literal)::text,sqlc.arg(mask)::text)
+WHERE strpos(note,sqlc.arg(literal))>0;
+
+-- name: ScrubAnalyses :exec
+UPDATE analyses SET scope=replace(scope,sqlc.arg(literal)::text,sqlc.arg(mask)::text),
+  summary=replace(summary,sqlc.arg(literal),sqlc.arg(mask)),
+  not_verified=replace(not_verified,sqlc.arg(literal),sqlc.arg(mask))
+WHERE strpos(concat_ws(E'\n',scope,summary,not_verified),sqlc.arg(literal))>0;
+
+-- name: ScrubTopologyNotes :exec
+WITH l AS (
+  UPDATE links SET note=replace(note,sqlc.arg(literal)::text,sqlc.arg(mask)::text),
+    reason=replace(reason,sqlc.arg(literal),sqlc.arg(mask))
+  WHERE strpos(note,sqlc.arg(literal))>0 OR strpos(reason,sqlc.arg(literal))>0
+)
+UPDATE paths SET note=replace(note,sqlc.arg(literal),sqlc.arg(mask)) WHERE strpos(note,sqlc.arg(literal))>0;
+
+-- PostgreSQL's own escaping, to search inside jsonb rendered as text.
+-- name: JSONText :one
+SELECT (sqlc.arg(value)::jsonb)::text AS value;
