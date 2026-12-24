@@ -53,3 +53,14 @@ func TestSerialConflict(t *testing.T) {
 		t.Fatal("serial conflict silently assigned")
 	}
 }
+
+func TestSuggestRole(t *testing.T) {
+	for name, want := range map[string]string{
+		"core-01": "core", "BORDA_SP": "borda", "bng01": "bng", "cgnat-1": "cgnat", "OLT Centro": "olt", "sw-agg-01": "switch",
+		"radio-01": "outro", "score-9": "outro", "ne-core-01": "core", "sw-core-01": "outro", "": "outro",
+	} {
+		if got := suggestRole(name); got != want {
+			t.Errorf("%q: got %q, want %q", name, got, want)
+		}
+	}
+}

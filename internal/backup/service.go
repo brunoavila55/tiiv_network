@@ -208,7 +208,7 @@ func (s *Service) Upload(ctx context.Context, user int64, filename string, raw [
 			var create bool
 			device, create, candidates = match(d, filename, options)
 			if create {
-				device, err = c.create(ctx, CreateDevice{Name: d.hostname}, d.vendor)
+				device, err = c.create(ctx, CreateDevice{Name: d.hostname, Role: suggestRole(d.hostname)}, d.vendor)
 				if err != nil {
 					return err
 				}

@@ -138,3 +138,39 @@ func match(d identity, filename string, options []store.BackupDeviceOptionsRow) 
 		return nil, d.hostname != "", []DeviceRef{}
 	}
 }
+
+var nameWord = regexp.MustCompile(`[a-z]+`)
+
+// suggestRole starts a new device with the role its own name states, such as
+// core-01 or OLT_CENTRO. The user can change it. It is never applied to an
+// existing device, and an unclear name stays as "outro".
+func suggestRole(name string) string {
+	role := "outro"
+	for _, w := range nameWord.FindAllString(strings.ToLower(name), -1) {
+		found := ""
+		switch w {
+		case "core", "nucleo":
+			found = "core"
+		case "borda", "border", "edge":
+			found = "borda"
+		case "bng", "bras", "pppoe":
+			found = "bng"
+		case "cgnat", "cgn":
+			found = "cgnat"
+		case "olt":
+			found = "olt"
+		case "sw", "switch":
+			found = "switch"
+		case "cpe":
+			found = "cpe"
+		}
+		if found == "" || found == role {
+			continue
+		}
+		if role != "outro" {
+			return "outro"
+		}
+		role = found
+	}
+	return role
+}
