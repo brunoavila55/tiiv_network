@@ -104,6 +104,22 @@ func (q *Queries) QueueDeliver(ctx context.Context, arg QueueDeliverParams) (int
 	return result.RowsAffected(), nil
 }
 
+const queueExpire = `-- name: QueueExpire :exec
+WITH expired AS (
+ SELECT id FROM reading_queue WHERE status='lendo' AND reserved_until<=now()
+ FOR UPDATE SKIP LOCKED
+)
+UPDATE reading_queue q SET reservation_id=NULL,reserved_by=NULL,reserved_until=NULL,
+ status=CASE WHEN q.delivered='{}' THEN 'pendente' ELSE 'parcial' END
+FROM expired e WHERE q.id=e.id
+`
+
+// Other screens read the persisted status. Do not block active readers.
+func (q *Queries) QueueExpire(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, queueExpire)
+	return err
+}
+
 const queueFinish = `-- name: QueueFinish :exec
 UPDATE reading_queue SET status=$2,finished_at=now(),reservation_id=NULL,reserved_by=NULL,
  reserved_until=NULL,boosted_at=NULL WHERE id=$1

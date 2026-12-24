@@ -142,6 +142,7 @@ func Deliver(ctx context.Context, q *store.Queries, token int64, r store.Reading
 
 // Result describes coverage when a lease is returned.
 type Result struct {
+	BackupID int64  `json:"backup_id"`
 	Status   string `json:"situacao"`
 	Coverage int    `json:"cobertura"`
 	Missing  []Span `json:"faltam"`
@@ -160,6 +161,7 @@ func Finish(ctx context.Context, db *pgxpool.Pool, token int64, id string) (Resu
 		if err != nil {
 			return err
 		}
+		result.BackupID = r.BackupID
 		result.Coverage, result.Missing = Coverage(b.LineCount, r.Delivered)
 		result.Status = "parcial"
 		if result.Coverage == 100 {

@@ -92,3 +92,7 @@ INSERT INTO analyses(origin,scope,token_id) VALUES ('mcp',$1,$2) RETURNING id;
 -- name: MCPFinish :one
 UPDATE analyses SET finished_at=now(),summary=$3,not_verified=$4
 WHERE id=$1 AND token_id=$2 AND finished_at IS NULL RETURNING id;
+
+-- name: MCPPartialRanges :one
+SELECT q.delivered,b.line_count FROM reading_queue q JOIN backups b ON b.id=q.backup_id
+WHERE q.backup_id=$1 AND b.mcp_liberado AND q.status='parcial';

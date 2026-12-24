@@ -101,3 +101,13 @@ ORDER BY q.status='lido', q.boosted_at DESC NULLS LAST,q.priority,q.id;
 -- name: QueueBoost :execrows
 UPDATE reading_queue q SET boosted_at=clock_timestamp() FROM backups b
 WHERE q.id=$1 AND q.status<>'lido' AND b.id=q.backup_id AND b.mcp_liberado;
+
+-- name: QueueExpire :exec
+-- Other screens read the persisted status. Do not block active readers.
+WITH expired AS (
+ SELECT id FROM reading_queue WHERE status='lendo' AND reserved_until<=now()
+ FOR UPDATE SKIP LOCKED
+)
+UPDATE reading_queue q SET reservation_id=NULL,reserved_by=NULL,reserved_until=NULL,
+ status=CASE WHEN q.delivered='{}' THEN 'pendente' ELSE 'parcial' END
+FROM expired e WHERE q.id=e.id;

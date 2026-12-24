@@ -14,7 +14,7 @@ const invalidCursor = advice("Cursor inválido. Repita os mesmos parâmetros ou 
 // Bind each continuation to the authenticated token, tool and original filters.
 // A fabricated byte offset must never count an unread line as delivered.
 func (s *server) cursorKey(id int64, name string, args json.RawMessage) []byte {
-	var filters map[string]json.RawMessage
+	filters := map[string]json.RawMessage{}
 	_ = json.Unmarshal(args, &filters)
 	delete(filters, "cursor")
 	if name == "proximo_da_fila" {
@@ -30,6 +30,7 @@ type position struct {
 	Index  int    `json:"i"`
 	Byte   int    `json:"b,omitempty"`
 	Device int64  `json:"d,omitempty"`
+	Backup int64  `json:"a,omitempty"`
 	Digest string `json:"h,omitempty"`
 }
 

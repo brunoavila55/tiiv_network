@@ -74,16 +74,26 @@ func run() error {
 	srv.MCP = mcpserver.New(db, srv.Auth, cfg.AppBaseURL)
 
 	go func() {
+		sweep := time.NewTicker(time.Minute)
+		defer sweep.Stop()
 		t := time.NewTicker(time.Hour)
 		defer t.Stop()
-		for {
+		cleanup := func() {
 			if err := q.DeleteExpiredSessions(ctx); err != nil && ctx.Err() == nil {
 				log.Error("delete expired sessions", "error", err)
+			}
+		}
+		cleanup()
+		for {
+			if err := q.QueueExpire(ctx); err != nil && ctx.Err() == nil {
+				log.Error("expire queue reservations", "error", err)
 			}
 			select {
 			case <-ctx.Done():
 				return
 			case <-t.C:
+				cleanup()
+			case <-sweep.C:
 			}
 		}
 	}()

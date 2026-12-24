@@ -159,7 +159,7 @@ func (s *server) next(ctx context.Context, c call, in nextInput) (any, error) {
 		out = object{"leitura_id": r.ReservationID.String(), "backup_id": r.BackupID, "base_backup_id": r.BaseBackupID, "versao": info.Version,
 			"dispositivo_id": info.DeviceID, "nome": info.Name, "funcao": info.Role, "marca": info.Vendor, "linhas": info.LineCount,
 			"reservado_ate": r.ReservedUntil, "cobertura": percent}
-		if err := missingPage(c, in.Cursor, missing, out); err != nil {
+		if err := missingPage(c, in.Cursor, r.BackupID, missing, out); err != nil {
 			return err
 		}
 		for key, rows := range map[string][]json.RawMessage{"caminhos": paths, "ligacoes": links} {
@@ -182,15 +182,15 @@ func (s *server) next(ctx context.Context, c call, in nextInput) (any, error) {
 	return out, err
 }
 
-func missingPage(c call, cursor string, missing []queue.Span, out object) error {
+func missingPage(c call, cursor string, backupID int64, missing []queue.Span, out object) error {
 	p, err := c.decode(cursor)
-	if err != nil || p.Index > len(missing) {
+	if err != nil || p.Index > len(missing) || cursor != "" && p.Backup != backupID {
 		return invalidCursor
 	}
 	end := min(p.Index+250, len(missing))
 	out["faltam"] = missing[p.Index:end]
 	if end < len(missing) {
-		out["cursor"] = c.encode(position{Index: end})
+		out["cursor"] = c.encode(position{Index: end, Backup: backupID})
 	}
 	return nil
 }
@@ -205,18 +205,38 @@ func (s *server) save(ctx context.Context, c call, in batch) (any, error) {
 }
 
 type reading struct {
+	page
 	Reading string `json:"leitura_id"`
 }
 
 func (s *server) finish(ctx context.Context, c call, in reading) (any, error) {
-	result, err := queue.Finish(ctx, s.db, c.ID, in.Reading)
-	if err != nil {
-		return nil, err
+	var result queue.Result
+	if in.Cursor == "" {
+		var err error
+		result, err = queue.Finish(ctx, s.db, c.ID, in.Reading)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		// The signed continuation is bound to the finished reservation. Do not
+		// consume another lease or report stale gaps if the file has been resumed.
+		pos, err := c.decode(in.Cursor)
+		if err != nil {
+			return nil, err
+		}
+		partial, err := s.q.MCPPartialRanges(ctx, pos.Backup)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, advice("A leitura mudou. Confira situacao_da_fila.")
+		}
+		if err != nil {
+			return nil, err
+		}
+		result.Status = "parcial"
+		result.BackupID = pos.Backup
+		result.Coverage, result.Missing = queue.Coverage(partial.LineCount, partial.Delivered)
 	}
-	if len(result.Missing) > 500 {
-		return object{"situacao": result.Status, "cobertura": result.Coverage, "faltam": result.Missing[:500], "aviso": "Há mais faixas. Retome com proximo_da_fila para paginar."}, nil
-	}
-	return result, nil
+	out := object{"situacao": result.Status, "cobertura": result.Coverage, "backup_id": result.BackupID}
+	return out, missingPage(c, in.Cursor, result.BackupID, result.Missing, out)
 }
 
 type inventoryInput struct {

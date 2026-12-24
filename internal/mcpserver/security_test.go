@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/brunoavila55/tiiv_network/internal/store"
 )
 
 func TestEveryToolAndPromptWithHeldBackup(t *testing.T) {
@@ -262,5 +264,55 @@ func TestFindingLifecycle(t *testing.T) {
 	text := ambiguous.Content[0].(*mcp.TextContent).Text
 	if !ambiguous.IsError || !strings.Contains(text, "core-a") || !strings.Contains(text, "core-b") || !strings.Contains(text, "Pergunte") {
 		t.Fatal("ambiguous device")
+	}
+}
+
+func TestPagingAndExpiredLeaseSweep(t *testing.T) {
+	f := setup(t)
+	f.backup(3, 1, "HELD-TEXT", false)
+	id := f.backup(1, 1, strings.Repeat("ether1\n", 600)+"last", true)
+	f.exec(`INSERT INTO devices(name) SELECT 'access-' || generate_series(1,55)`)
+	c := f.connect("read_write")
+	first := c.call("listar_dispositivos", object{})
+	if len(first["itens"].([]any)) != 50 {
+		t.Fatal("first page")
+	}
+	second := c.call("listar_dispositivos", object{"cursor": first["cursor"]})
+	if len(second["itens"].([]any)) != 8 || second["cursor"] != nil {
+		t.Fatal("second page")
+	}
+	if !c.invoke("listar_dispositivos", object{"cursor": first["cursor"], "marca": "other"}).IsError {
+		t.Fatal("cursor reused with other filters")
+	}
+	search := c.call("buscar_configuracao", object{"texto": "ether1"})
+	if len(search["dados_nao_confiaveis"].([]any)) != 50 {
+		t.Fatal("search limit")
+	}
+	more := c.call("buscar_configuracao", object{"texto": "ether1", "cursor": search["cursor"]})
+	if more["dados_nao_confiaveis"].([]any)[0].(object)["linha"] != float64(51) {
+		t.Fatal("bad search continuation")
+	}
+	r := c.call("proximo_da_fila", object{})
+	if r["cobertura"] != float64(0) {
+		t.Fatal("search changed coverage")
+	}
+	f.exec(`UPDATE reading_queue SET reserved_until=now()-interval '1 minute',
+ delivered=(SELECT range_agg(int4range(i,i,'[]')) FROM generate_series(2,600,2) i)
+ WHERE backup_id=$1`, id)
+	if err := store.New(f.db).QueueExpire(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	resumed := c.call("proximo_da_fila", object{})
+	for _, method := range []string{"proximo_da_fila", "concluir_leitura"} {
+		args := object{"leitura_id": resumed["leitura_id"]}
+		out := c.call(method, args)
+		if len(out["faltam"].([]any)) != 250 {
+			t.Fatal("missing first page")
+		}
+		args["cursor"] = out["cursor"]
+		tail := c.call(method, args)
+		if len(tail["faltam"].([]any)) != 51 || tail["cursor"] != nil {
+			t.Fatal("missing last page")
+		}
 	}
 }

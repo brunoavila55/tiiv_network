@@ -8,6 +8,8 @@ package store
 import (
 	"context"
 	"encoding/json"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const mCPCandidates = `-- name: MCPCandidates :many
@@ -291,6 +293,23 @@ func (q *Queries) MCPLinks(ctx context.Context, arg MCPLinksParams) ([]json.RawM
 		return nil, err
 	}
 	return items, nil
+}
+
+const mCPPartialRanges = `-- name: MCPPartialRanges :one
+SELECT q.delivered,b.line_count FROM reading_queue q JOIN backups b ON b.id=q.backup_id
+WHERE q.backup_id=$1 AND b.mcp_liberado AND q.status='parcial'
+`
+
+type MCPPartialRangesRow struct {
+	Delivered pgtype.Multirange[pgtype.Range[pgtype.Int4]] `json:"delivered"`
+	LineCount int32                                        `json:"line_count"`
+}
+
+func (q *Queries) MCPPartialRanges(ctx context.Context, backupID int64) (MCPPartialRangesRow, error) {
+	row := q.db.QueryRow(ctx, mCPPartialRanges, backupID)
+	var i MCPPartialRangesRow
+	err := row.Scan(&i.Delivered, &i.LineCount)
+	return i, err
 }
 
 const mCPPaths = `-- name: MCPPaths :many
