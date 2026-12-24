@@ -1,0 +1,105 @@
+/* Single source of colors, spacing, radii and type. Components never use a loose color.
+   Brand blue comes from the logo (rgb 10 146 254). It is darkened for text and buttons
+   on light surfaces so that contrast stays at WCAG AA; the logo itself is never changed. */
+:root {
+  color-scheme: light;
+
+  --canvas: #f3f5f8;
+  --surface: #ffffff;
+  --surface-2: #f8fafc;
+  --surface-3: #e9edf3;
+  --line: #dbe1ea;
+  --line-strong: #8391a7;
+  --ink: #172033;
+  --ink-2: #45526a;
+  --ink-3: #5c6980;
+
+  --brand: #0a92fe;
+  --action: #0067bd;
+  --action-hover: #00569f;
+  --on-action: #ffffff;
+  --selected: #e2f0ff;
+  --focus: #0067bd;
+
+  --sev-critica: #b3123a;
+  --sev-critica-bg: #fde8ed;
+  --sev-alta: #a83e00;
+  --sev-alta-bg: #ffeadb;
+  --sev-media: #7a5600;
+  --sev-media-bg: #fdf1c7;
+  --sev-baixa: #21695a;
+  --sev-baixa-bg: #dff3ee;
+  --sev-info: #4b5871;
+  --sev-info-bg: #e8ecf3;
+
+  --ok: #1c6b3c;
+  --ok-bg: #e0f4e7;
+  --warn: #7a5600;
+  --warn-bg: #fdf1c7;
+  --danger: #b3123a;
+  --danger-bg: #fde8ed;
+
+  --code-bg: #f8fafc;
+  --code-gutter: #5c6980;
+  --code-mark: #fdf1c7;
+  --code-mask: #dfe5ee;
+  --add-bg: #e0f4e7;
+  --del-bg: #fde8ed;
+
+  --shadow-pop: 0 1px 2px rgb(23 32 51 / 8%), 0 12px 32px rgb(23 32 51 / 16%);
+  --scrim: rgb(23 32 51 / 42%);
+
+  --radius-control: 6px;
+  --radius-panel: 10px;
+  --sidebar: 224px;
+  --topbar: 56px;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --canvas: #0d1320;
+  --surface: #141c2c;
+  --surface-2: #192336;
+  --surface-3: #233048;
+  --line: #28354d;
+  --line-strong: #6c7d9b;
+  --ink: #e5e8ec;
+  --ink-2: #b3bfd2;
+  --ink-3: #93a1b8;
+
+  --brand: #0a92fe;
+  --action: #4db1ff;
+  --action-hover: #7cc6ff;
+  --on-action: #08172b;
+  --selected: #17345a;
+  --focus: #6fc0ff;
+
+  --sev-critica: #ff8fa6;
+  --sev-critica-bg: #47142a;
+  --sev-alta: #ffab78;
+  --sev-alta-bg: #452312;
+  --sev-media: #f2cd5c;
+  --sev-media-bg: #3a300f;
+  --sev-baixa: #7dd3bf;
+  --sev-baixa-bg: #12392f;
+  --sev-info: #b3bfd2;
+  --sev-info-bg: #28354d;
+
+  --ok: #7fd8a0;
+  --ok-bg: #12381f;
+  --warn: #f2cd5c;
+  --warn-bg: #3a300f;
+  --danger: #ff8fa6;
+  --danger-bg: #47142a;
+
+  --code-bg: #101827;
+  --code-gutter: #93a1b8;
+  --code-mark: #4a3d10;
+  --code-mask: #2c3a55;
+  --add-bg: #12381f;
+  --del-bg: #47142a;
+
+  --shadow-pop: 0 1px 2px rgb(0 0 0 / 40%), 0 16px 40px rgb(0 0 0 / 50%);
+  --scrim: rgb(4 8 16 / 62%);
+}

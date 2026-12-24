@@ -1,0 +1,35 @@
+# Optional overlay that adds Traefik with ACME DNS challenge.
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d
+# Required extra variables in .env:
+#   TRAEFIK_DNS_PROVIDER (e.g. cloudflare, route53, digitalocean)
+#   ACME_EMAIL
+#   plus the API token variables required by your DNS provider.
+
+services:
+  traefik:
+    image: traefik:v3.6
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    env_file: .env
+    command:
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
+      - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
+      - "--entrypoints.websecure.address=:443"
+      - "--certificatesresolvers.dns.acme.dnschallenge=true"
+      - "--certificatesresolvers.dns.acme.dnschallenge.provider=${TRAEFIK_DNS_PROVIDER:?TRAEFIK_DNS_PROVIDER is required in .env}"
+      - "--certificatesresolvers.dns.acme.email=${ACME_EMAIL:?ACME_EMAIL is required in .env}"
+      - "--certificatesresolvers.dns.acme.storage=/letsencrypt/acme.json"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - traefik_acme:/letsencrypt
+
+volumes:
+  traefik_acme:

@@ -1,0 +1,45 @@
+services:
+  app:
+    image: ghcr.io/brunoavila55/tiiv_network:${VERSION:-latest}
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    depends_on:
+      db:
+        condition: service_healthy
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    ports:
+      # Accessible only on localhost by default; Traefik exposes HTTPS to the internal network/VPN.
+      - "127.0.0.1:8080:8080"
+      # Enable on the next delivery (P0.1 syslog receiver):
+      # - "514:5514/udp"
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.tiiv-network.rule=Host(`${APP_DOMAIN:-localhost}`)"
+      - "traefik.http.routers.tiiv-network.entrypoints=websecure"
+      - "traefik.http.routers.tiiv-network.tls=true"
+      - "traefik.http.routers.tiiv-network.tls.certresolver=dns"
+      - "traefik.http.services.tiiv-network.loadbalancer.server.port=8080"
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tiiv}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-tiiv}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-tiiv} -d $${POSTGRES_DB:-tiiv}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  pgdata:
