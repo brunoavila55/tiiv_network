@@ -90,7 +90,7 @@ export function Input({ className, ...rest }) {
 
 export function Select({ className, children, ...rest }) {
   return (
-    <select className={cx(inputClass, 'pr-8', className)} {...rest}>
+    <select className={cx(inputClass, 'truncate pr-1 max-md:px-2 max-md:text-sm', className)} {...rest}>
       {children}
     </select>
   )
@@ -178,7 +178,7 @@ export function Coverage({ value, reading }) {
   return (
     <span className="inline-flex items-center gap-2 text-sm whitespace-nowrap">
       {(partial || reading === 'lido') && (
-        <span className="h-1.5 w-14 overflow-hidden rounded-full bg-surface-3" aria-hidden>
+        <span className="h-1.5 w-14 overflow-hidden rounded-full bg-surface-3 max-md:hidden" aria-hidden>
           <span className="block h-full rounded-full bg-ink-3" style={{ width: `${value}%` }} />
         </span>
       )}
