@@ -4,7 +4,7 @@ Aplicação web self-hosted para a equipe de NOC de um provedor de internet (100
 
 - O app **nunca acessa nem altera equipamentos** (sem SSH, API, SNMP ou Telnet).
 - **Nenhum segredo sai pelo MCP**: senhas, PSKs, communities e hashes são mascarados antes.
-- Acesso somente pela **rede interna ou VPN**.
+- Acesso somente pela **rede interna ou VPN**. Opcionalmente, só o `/mcp` pode aceitar os [conectores do claude.ai](docs/deploy.md#10-usar-pelo-claudeai-opcional).
 
 ## Desenvolvimento
 

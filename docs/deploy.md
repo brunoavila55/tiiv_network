@@ -2,7 +2,7 @@
 
 Guia direto para subir o Tiiv Network em uma VM interna (Proxmox) com Docker Compose, HTTPS por desafio DNS (Traefik) e conexão do Claude Code.
 
-> **Importante:** o app e o banco devem ficar acessíveis apenas pela rede interna ou VPN. Nunca exponha à internet.
+> **Importante:** o app e o banco devem ficar acessíveis apenas pela rede interna ou VPN. Nunca exponha à internet. A única exceção possível é o `/mcp`, descrita na seção 10.
 
 ## 1. Requisitos da VM (Proxmox)
 
@@ -136,3 +136,21 @@ claude mcp add --transport http tiiv-network https://SEU-DOMINIO/mcp \
 ```
 
 Se o certificado foi emitido por desafio DNS, nenhuma configuração extra de CA é necessária.
+
+## 10. Usar pelo claude.ai (opcional)
+
+O claude.ai acessa pela nuvem da Anthropic, não pelo seu computador. Libere **só o endereço exato `/mcp`**, e só para os [IPs publicados para conectores](https://platform.claude.com/docs/en/api/ip-addresses). Com Traefik, use uma rota própria, além da rota restrita à rede interna:
+
+```yaml
+labels:
+  - "traefik.http.routers.tiiv-network.service=tiiv-network"
+  - "traefik.http.routers.tiiv-network-mcp.rule=Host(`rede.exemplo.com.br`) && Path(`/mcp`)"
+  - "traefik.http.routers.tiiv-network-mcp.priority=1000"
+  - "traefik.http.routers.tiiv-network-mcp.entrypoints=websecure"
+  - "traefik.http.routers.tiiv-network-mcp.tls.certresolver=dns"
+  - "traefik.http.routers.tiiv-network-mcp.service=tiiv-network"
+  - "traefik.http.routers.tiiv-network-mcp.middlewares=tiiv-network-claude"
+  - "traefik.http.middlewares.tiiv-network-claude.ipallowlist.sourcerange=REDE_INTERNA,160.79.104.0/21,153.61.216.0/21"
+```
+
+Esses IPs são compartilhados por todos os clientes da Anthropic: **ali, a proteção é o token**. Crie um só para o claude.ai, de preferência `read`, e revogue se houver suspeita de vazamento. O DNS precisa apontar direto para a VM, sem proxy da Cloudflare, senão o filtro enxerga o IP do proxy.

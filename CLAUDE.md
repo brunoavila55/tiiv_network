@@ -39,7 +39,7 @@ MikroTik ── syslog UDP ──► receptor ──────┴──► int
 
 - O build do frontend é embutido no binário Go com `embed`: um container do app e um do banco.
 - Não usar Supabase, ORM, Redis nem fila externa. Processamento em segundo plano usa tabela no Postgres com `FOR UPDATE SKIP LOCKED`.
-- **Acesso só pela rede interna ou VPN.** Nada exposto à internet. Preferir certificado válido por desafio DNS, para o Claude Code conectar sem ajuste de CA.
+- **Acesso só pela rede interna ou VPN.** Única exceção, autorizada pelo usuário: o endereço exato `/mcp` também aceita os IPs que a Anthropic publica para conectores, para uso pelo claude.ai. Telas, login e API nunca ficam expostos. Preferir certificado válido por desafio DNS, para o Claude Code conectar sem ajuste de CA.
 - O runner do GitHub não alcança a VM: o deploy é a VM puxar a imagem nova, com `make deploy`.
 - Uma única organização. Não implementar multi-tenant.
 - Cada pessoa do NOC tem seu login, todos com o mesmo acesso. Não criar perfis. O histórico mostra quem fez cada ação.
