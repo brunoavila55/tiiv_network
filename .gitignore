@@ -7,11 +7,13 @@
 
 # Backups e logs reais nunca entram no repositório
 *.backup
+*.txt
 *.rsc
 *.cfg
 *.log
 vrpcfg*.zip
 /backups/
+!testdata/**/*.txt
 !testdata/**/*.rsc
 !testdata/**/*.cfg
 !testdata/**/*.log
