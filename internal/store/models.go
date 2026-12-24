@@ -52,6 +52,7 @@ type Backup struct {
 	McpLiberado       bool            `json:"mcp_liberado"`
 	ReleasedBy        *int64          `json:"released_by"`
 	ReleasedAt        *time.Time      `json:"released_at"`
+	Dismissed         []string        `json:"dismissed"`
 }
 
 type Device struct {
@@ -196,6 +197,7 @@ type RedactionRule struct {
 	KeyPrefix        string    `json:"key_prefix"`
 	CreatedBy        int64     `json:"created_by"`
 	CreatedAt        time.Time `json:"created_at"`
+	AppliesThrough   *int64    `json:"applies_through"`
 }
 
 type Session struct {
